@@ -5,15 +5,15 @@
 using namespace std;
 
 int blockWiseReversal(){
-
+//function for block wise reversal
 }
 
 int fullFileReversal(){
-
+// function for full file reversal
 }
 
 int partialRangeReversal(){
-
+// funciton for partial range reversal
 }
 
 int main(int argc, char* argv[]){
