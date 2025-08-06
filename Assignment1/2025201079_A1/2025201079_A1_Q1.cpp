@@ -47,9 +47,9 @@ int main(int argc, char* argv[]){
         case 1:
             if(argc != 3){
                 if(argc < 3)
-                    perror("Too few arguments for Block wise Reversal \n EXPECTED FORMAT : <file_to_run> <input_file> 1");
+                    perror("Too few arguments for Full File Reversal \n EXPECTED FORMAT : <file_to_run> <input_file> 1");
                 else
-                    perror("Uneccessary arguments give for Block Reversal \n EXPECTED FORMAT : <file_to_run> <input_file> 1");
+                    perror("Uneccessary arguments give for Full File Reversal \n EXPECTED FORMAT : <file_to_run> <input_file> 1");
                 return 1;
             }
             int status = fullFileReversal();
@@ -57,7 +57,10 @@ int main(int argc, char* argv[]){
 
         case 2:
             if(argc > 5){
-                perror("Uneccessary arguments give for Block Reversal");
+                if(argc < 5)
+                    perror("Too few arguments for Partial Range Reversal \n EXPECTED FORMAT : <file_to_run> <input_file> 2 <start_index> <end_index>");
+                else
+                perror("Uneccessary arguments give for Partial Range Reversal \n EXPECTED FORMAT : <file_to_run> <input_file> 2 <start_index> <end_index>");
                 return 1;
             }
             int status = partialRangeReversal();
