@@ -7,13 +7,14 @@
 using namespace std;
 
 //reversing a strings
-void reverseString(char* str, ssize_t n){
+void flipString(char* str, ssize_t n){
     for(ssize_t i = 0; i < n/2; i++){
         char temp = str[i];
         str[i] = str[n - i -1];
         str[n - i -1] = temp;
     }
 }
+
 //create directory with given name
 void createDir(const char *dirname){
    
@@ -38,14 +39,6 @@ void createDir(const char *dirname){
     return;
 }
 
-//function to close a file
-void closeFile(int file_desc){
-    if(close(file_desc) == -1){
-        perror("error occured while closing a file\n");
-        exit(1);
-    }
-}
-
 // takes a filename and returns file descriptor if file exists
 int openFile(const char* file_name, bool flag_read, bool flag_write){
     int file_desc;
@@ -58,7 +51,7 @@ int openFile(const char* file_name, bool flag_read, bool flag_write){
     }
     else if(flag_read){
 
-        file_desc = open(file_name, O_RDONLY, 0400);
+        file_desc = open(file_name, O_RDONLY, 0644);
 
         if(file_desc == -1){
             if(errno == ENOENT){
@@ -74,7 +67,7 @@ int openFile(const char* file_name, bool flag_read, bool flag_write){
     } 
     else{
 
-        file_desc = open(file_name, O_WRONLY | O_CREAT, 0600);
+        file_desc = open(file_name, O_TRUNC | O_WRONLY | O_CREAT, 0600);
         if(file_desc == -1){
             perror("Error !!! could'nt open file to write\n");
         }
@@ -82,6 +75,14 @@ int openFile(const char* file_name, bool flag_read, bool flag_write){
     
 
     return file_desc;
+}
+
+//function to close a file
+void closeFile(int file_desc){
+    if(close(file_desc) == -1){
+        perror("error occured while closing a file\n");
+        exit(1);
+    }
 }
 
 //check valid integer or not, if yes then return it
@@ -102,6 +103,12 @@ long long checkValidIntegerAndConvert(const char* str, const char* type){
     strcat(to_print_err, type);
 
     int j = 0;
+    if(str[j] == '-')
+        j++;
+    if(str[j] == '\0'){
+        perror(to_print_err);
+        exit(1);
+    }
     while(str[j] != '\0'){
         if(str[j] <'0' || str[j] > '9'){
             perror(to_print_err);
@@ -115,16 +122,30 @@ long long checkValidIntegerAndConvert(const char* str, const char* type){
     return stoll(str);
 }
 
+//dynamically decide block size 
+off_t decideBlockSize(off_t file_size){
+    off_t block_size;
+     //dynamic size of block according to the size of file
+    if(file_size < 10485760) //if less than 10 MB
+        block_size = 512;//512B
+    else if(file_size < 524288000) //if less than 500 MB
+        block_size = 512*1024;//512KB
+    else if(file_size < 1073741824) //if less than 1 GB
+        block_size = 4LL*1024*1024;//4MB
+    else                                 // if more than or equal to 1GB
+        block_size = 128LL*1024*1024;//128MB
+
+    return block_size;
+}
+
 //function for block wise reversal
 int blockWiseReversal(const char* file_name, long long block_size){
 
-    cout<<block_size<<endl;
+    //create directory to store the write file
+    createDir("Assignment1");
 
     //open file to read
     int file_desc_r = openFile(file_name, 1, 0);
-
-    //create directory to store the write file
-    createDir("Assignment1");
 
     //creating and open new file to write into
     const char* initial_name = "Assignment1/0_";
@@ -137,7 +158,7 @@ int blockWiseReversal(const char* file_name, long long block_size){
     strcpy(new_file, initial_name);
     strcat(new_file, file_name);
 
-    int file_desc_w = openFile(new_file, 1, 1);
+    int file_desc_w = openFile(new_file, 0, 1);
     free(new_file);
 
 
@@ -153,7 +174,7 @@ int blockWiseReversal(const char* file_name, long long block_size){
     // file details to print the progress pecentage
     struct stat file_status;
     if(fstat(file_desc_r, &file_status) == -1){
-        perror("coul'nt get file status to display !");
+        perror("could'nt get the file status!");
         closeFile(file_desc_r);
         closeFile(file_desc_w);
         exit(1);
@@ -168,14 +189,14 @@ int blockWiseReversal(const char* file_name, long long block_size){
     ssize_t units_read, units_written;
 
     while((units_read = read(file_desc_r, read_buffer, block_size)) > 0){
-        reverseString(read_buffer, units_read);
+        flipString(read_buffer, units_read);
 
         //writing the file
         units_written = write(file_desc_w, read_buffer, units_read);
         if(units_written != units_written){
             perror("writing in the file failed");
-            close(file_desc_r);
-            close(file_desc_w);
+            closeFile(file_desc_r);
+            closeFile(file_desc_w);
             free(read_buffer);
             exit(1);
         }
@@ -196,27 +217,29 @@ int blockWiseReversal(const char* file_name, long long block_size){
     }
     if(units_read == -1){
         perror("failed to read data form the file");
-        close(file_desc_r);
-        close(file_desc_w);
+        closeFile(file_desc_r);
+        closeFile(file_desc_w);
         free(read_buffer);
         exit(1);
     }
 
 
     free(read_buffer);
-    close(file_desc_r);
-    close(file_desc_w);
+    closeFile(file_desc_r);
+    closeFile(file_desc_w);
 
     return 1;
 }
 
+
 // function for full file reversal
 int fullFileReversal(const char* file_name){
 
-    int file_desc_r = openFile(file_name, 1, 0);
-    
     // create directory
     createDir("Assignment1");
+
+    //open the file to read
+    int file_desc_r = openFile(file_name, 1, 0);
 
     //create the file for copying data
     const char* initial_name = "Assignment1/1_";
@@ -231,27 +254,17 @@ int fullFileReversal(const char* file_name){
     int file_desc_w = openFile(new_file, 1, 1);
     free(new_file);
 
-        // file details to print the progress pecentage
+    // file details to print the progress pecentage
     struct stat file_status;
     if(fstat(file_desc_r, &file_status) == -1){
-        perror("coul'nt get file status to display !");
+        perror("could'nt get the file status !");
         closeFile(file_desc_r);
         closeFile(file_desc_w);
         exit(1);
     }
 
     off_t read_file_size = file_status.st_size;
-    off_t block_size;
-
-    //dynamic size of block according to the size of file
-    if(read_file_size < 10485760) //if less than 10 MB
-        block_size = 4;//4B
-    else if(read_file_size < 524288000) //if less than 500 MB
-        block_size = 512;//512B
-    else if(read_file_size < 1073741824) //if less than 1 GB
-        block_size = 2096;//2KB
-    else                                 // if more than or equal to 1GB
-        block_size = 524288;//512KB
+    off_t block_size = decideBlockSize(read_file_size);
 
     char* read_buffer = (char*)malloc(block_size);
     if(!read_buffer){
@@ -262,32 +275,32 @@ int fullFileReversal(const char* file_name){
     }
     
     off_t ptr = read_file_size;
-    long long no_of_full_blocks = read_file_size / block_size;
-    off_t remaining_units = read_file_size % block_size;
     ssize_t units_read, units_written;
 
-    for(long long i = 1; i <= no_of_full_blocks; i++){
+    while(ptr > 0){
+        
+        ssize_t units_to_read = min(block_size, ptr);
 
-        ptr = ptr - block_size;
+        ptr = ptr - units_to_read;
 
         if(lseek(file_desc_r, ptr, SEEK_SET) == -1){
             perror("failed to move file pointer");
-            close(file_desc_r);
-            close(file_desc_w);
+            closeFile(file_desc_r);
+            closeFile(file_desc_w);
             free(read_buffer);
             exit(1);
         }
 
-        units_read = read(file_desc_r, read_buffer, sizeof(read_buffer));
-        if(units_read == -1){
+        units_read = read(file_desc_r, read_buffer, units_to_read);
+        if(units_read != units_to_read){
             perror("failed to read data form the file");
-            close(file_desc_r);
-            close(file_desc_w);
+            closeFile(file_desc_r);
+            closeFile(file_desc_w);
             free(read_buffer);
             exit(1);
         }
 
-        reverseString(read_buffer, units_read);
+        flipString(read_buffer, units_read);
 
         units_written = write(file_desc_w, read_buffer, units_read);
         if(units_written == -1){
@@ -298,9 +311,9 @@ int fullFileReversal(const char* file_name){
             exit(1);
         }
 
-        int percentage = ((i*block_size)/read_file_size)*100;
+        double percentage = ((double)(read_file_size - ptr)  * 100)/ (double)read_file_size;
         char percentage_to_show[64];
-        snprintf(percentage_to_show, sizeof(percentage_to_show), "\r Progress : %d%%", percentage);
+        snprintf(percentage_to_show, sizeof(percentage_to_show), "\r Progress : %.2f%%", percentage);
         write(STDOUT_FILENO, percentage_to_show, strlen(percentage_to_show));
         fflush(stdout);
 
@@ -314,19 +327,217 @@ int fullFileReversal(const char* file_name){
     return 1;
 }
 
-int partialRangeReversal(const char* file_name, long long start_index, long long end_index){
+
 // funciton for partial range reversal
+int partialRangeReversal(const char* file_name, long long start_index, long long end_index){
+
+    // create directory
+    createDir("Assignment1");
+
+    //open the file to read
     int file_desc_r = openFile(file_name, 1, 0);
 
-    if(close(file_desc_r) == -1){
-        perror("error occured while closing file\n");
+    struct stat file_status;
+    if(fstat(file_desc_r, &file_status) == -1){
+        perror("could'nt get the file status !");
+        closeFile(file_desc_r);
         exit(1);
     }
+    ssize_t read_file_size = file_status.st_size;
+    
+    //validating the indexes
+    if(start_index < 0 || end_index < 0){
+        perror("start index and end index value shoudl be >= 0");
+        closeFile(file_desc_r);
+        exit(1);
+    }
+    if(end_index > read_file_size || start_index > read_file_size){
+        char file_lim[90];
+        snprintf(file_lim, sizeof(file_lim), "index values should be < %ld", read_file_size);
+        perror(file_lim);
+        closeFile(file_desc_r);
+        exit(1);
+    }
+    if(start_index > end_index){
+        perror("start index value greater than end index value");
+        closeFile(file_desc_r);
+        exit(1);
+    }
+
+    //create the file for copying data
+    const char* initial_name = "Assignment1/2_";
+    char* new_file = (char*)malloc(strlen(initial_name) + strlen(file_name) + 1);
+    if(!new_file){
+        perror("malloc failed to allocate space\n");
+    }
+    strcpy(new_file, initial_name);
+    strcat(new_file, file_name);
+
+    //open file to write
+    int file_desc_w = openFile(new_file, 0, 1);
+    free(new_file);
+
+
+    off_t block_size = decideBlockSize(read_file_size);
+
+    char* read_buffer = (char*)malloc(block_size);
+    if(!read_buffer){
+        perror("malloc failed to allocate space\n");
+        closeFile(file_desc_r);
+        closeFile(file_desc_w);
+        exit(1);
+    }
+    
+    //first part reversal i.e reversing 0 to start - 1
+    off_t ptr = start_index;
+    off_t unit_ctr = 0;
+    ssize_t units_read, units_written;
+
+    while(ptr > 0){
+        
+        ssize_t units_to_read = min(block_size, ptr);
+
+        ptr = ptr - units_to_read;
+
+        if(lseek(file_desc_r, ptr, SEEK_SET) == -1){
+            perror("failed to move file pointer");
+            closeFile(file_desc_r);
+            closeFile(file_desc_w);
+            free(read_buffer);
+            exit(1);
+        }
+
+        units_read = read(file_desc_r, read_buffer, units_to_read);
+        if(units_read != units_to_read){
+            perror("failed to read data form the file");
+            closeFile(file_desc_r);
+            closeFile(file_desc_w);
+            free(read_buffer);
+            exit(1);
+        }
+
+        flipString(read_buffer, units_read);
+
+        units_written = write(file_desc_w, read_buffer, units_read);
+        if(units_written == -1){
+            perror("error while writing the file\n");
+            closeFile(file_desc_r);
+            closeFile(file_desc_w);
+            free(read_buffer);
+            exit(1);
+        }
+
+        unit_ctr = unit_ctr + units_to_read;
+
+        double percentage = ((double)unit_ctr * 100)/ (double)read_file_size;
+        char percentage_to_show[64];
+        snprintf(percentage_to_show, sizeof(percentage_to_show), "\r Progress : %.2f%%", percentage);
+        write(STDOUT_FILENO, percentage_to_show, strlen(percentage_to_show));
+        fflush(stdout);
+
+    }
+
+    // copying the middle part as it is i.e start to end
+    ptr = (off_t)start_index;
+
+    while(ptr <= end_index){
+        
+        ssize_t units_to_read = min(block_size, (off_t)end_index - ptr + 1);
+
+        if(lseek(file_desc_r, ptr, SEEK_SET) == -1){
+            perror("failed to move file pointer");
+            closeFile(file_desc_r);
+            closeFile(file_desc_w);
+            free(read_buffer);
+            exit(1);
+        }
+
+        units_read = read(file_desc_r, read_buffer, units_to_read);
+        if(units_read != units_to_read){
+            perror("failed to read data form the file");
+            closeFile(file_desc_r);
+            closeFile(file_desc_w);
+            free(read_buffer);
+            exit(1);
+        }
+
+        units_written = write(file_desc_w, read_buffer, units_read);
+        if(units_written == -1){
+            perror("error while writing the file\n");
+            closeFile(file_desc_r);
+            closeFile(file_desc_w);
+            free(read_buffer);
+            exit(1);
+        }
+
+        ptr = ptr + units_to_read;
+
+        unit_ctr = unit_ctr + units_to_read;
+
+        double percentage = ((double)unit_ctr * 100)/ (double)read_file_size;
+        char percentage_to_show[64];
+        snprintf(percentage_to_show, sizeof(percentage_to_show), "\r Progress : %.2f%%", percentage);
+        write(STDOUT_FILENO, percentage_to_show, strlen(percentage_to_show));
+        fflush(stdout);
+
+    }
+
+    //reversing last part end + 1 to EOF
+    ptr = read_file_size;
+
+    while(ptr > end_index + 1){
+        
+        ssize_t units_to_read = min(block_size, ptr - (off_t)end_index - 1);
+
+        ptr = ptr - units_to_read;
+
+        if(lseek(file_desc_r, ptr, SEEK_SET) == -1){
+            perror("failed to move file pointer");
+            closeFile(file_desc_r);
+            closeFile(file_desc_w);
+            free(read_buffer);
+            exit(1);
+        }
+
+        units_read = read(file_desc_r, read_buffer, units_to_read);
+        if(units_read != units_to_read){
+            perror("failed to read data form the file");
+            closeFile(file_desc_r);
+            closeFile(file_desc_w);
+            free(read_buffer);
+            exit(1);
+        }
+
+        flipString(read_buffer, units_read);
+
+        units_written = write(file_desc_w, read_buffer, units_read);
+        if(units_written == -1){
+            perror("error while writing the file\n");
+            closeFile(file_desc_r);
+            closeFile(file_desc_w);
+            free(read_buffer);
+            exit(1);
+        }
+
+        unit_ctr = unit_ctr + units_to_read;
+
+        double percentage = ((double)unit_ctr * 100)/ (double)read_file_size;
+        char percentage_to_show[64];
+        snprintf(percentage_to_show, sizeof(percentage_to_show), "\r Progress : %.2f%%", percentage);
+        write(STDOUT_FILENO, percentage_to_show, strlen(percentage_to_show));
+        fflush(stdout);
+
+    }
+
+    free(read_buffer);
+    closeFile(file_desc_r);
+    closeFile(file_desc_w);
 
     return 1;
 }
 
 
+// the main function starts here
 int main(int argc, char* argv[]){
     
     // checking if the type of operation value passed is correct or not
@@ -389,7 +600,7 @@ int main(int argc, char* argv[]){
 
         case 2:{
             // if valid no. of arguments for operation type 1
-            if(argc > 5){
+            if(argc != 5){
                 if(argc < 5)
                     perror("Too few arguments for Partial Range Reversal \n EXPECTED FORMAT : <file_to_run> <input_file> 2 <start_index> <end_index>\n");
                 else
@@ -401,7 +612,12 @@ int main(int argc, char* argv[]){
 
             long long end_index = checkValidIntegerAndConvert(argv[4], "End Index");
 
+
             int status = partialRangeReversal(argv[1], start_index, end_index);
+
+            if(status == 1){
+                write(STDOUT_FILENO, "\n partial range reversal of file successful\n", strlen("\n partial range reversal of file successful\n"));
+            }
 
             break;
         }
