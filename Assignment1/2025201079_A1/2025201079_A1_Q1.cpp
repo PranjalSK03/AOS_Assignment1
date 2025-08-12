@@ -6,7 +6,7 @@
 #include<string.h>
 using namespace std;
 
-//reversing a strings
+//reversing a string
 void flipString(char* str, ssize_t n){
     for(ssize_t i = 0; i < n/2; i++){
         char temp = str[i];
@@ -47,6 +47,7 @@ int openFile(const char* file_name, bool flag_read, bool flag_write){
         file_desc = open(file_name, O_RDWR | O_CREAT, 0600);
         if(file_desc == -1){
             perror("Error !!! could'nt open the file in read write mode\n");
+            exit(1);
         }
     }
     else if(flag_read){
@@ -55,9 +56,8 @@ int openFile(const char* file_name, bool flag_read, bool flag_write){
 
         if(file_desc == -1){
             if(errno == ENOENT){
-                write(STDERR_FILENO, "File named '", strlen("File named '"));
+                write(STDERR_FILENO, "No File named : ", strlen("No File named : "));
                 write(STDERR_FILENO, file_name, strlen(file_name));
-                write(STDERR_FILENO, "' doesn't exists\n", strlen("' doesn't exists\n"));
             }
             else{
                 perror("Error !!! could'nt open the file\n");
@@ -65,12 +65,17 @@ int openFile(const char* file_name, bool flag_read, bool flag_write){
             exit(1);
         }
     } 
-    else{
+    else if(flag_write){
 
         file_desc = open(file_name, O_TRUNC | O_WRONLY | O_CREAT, 0600);
         if(file_desc == -1){
-            perror("Error !!! could'nt open file to write\n");
+            perror("Error !!! could'nt open file to write \n");
+            exit(1);
         }
+    }
+    else{
+        perror("Invalid operation choosen to do with a file \n");
+        exit(1);
     }
     
 
@@ -123,17 +128,17 @@ long long checkValidIntegerAndConvert(const char* str, const char* type){
 }
 
 //dynamically decide block size 
-off_t decideBlockSize(off_t file_size){
-    off_t block_size;
+ssize_t decideBlockSize(ssize_t file_size){
+    ssize_t block_size;
      //dynamic size of block according to the size of file
     if(file_size < 10485760) //if less than 10 MB
-        block_size = 512;//512B
+        block_size = 128;//128B
     else if(file_size < 524288000) //if less than 500 MB
-        block_size = 512*1024;//512KB
+        block_size = 1024;//1KB
     else if(file_size < 1073741824) //if less than 1 GB
-        block_size = 4LL*1024*1024;//4MB
+        block_size = 4LL*1024;//4KB
     else                                 // if more than or equal to 1GB
-        block_size = 128LL*1024*1024;//128MB
+        block_size = 512LL*1024;//512KB
 
     return block_size;
 }
@@ -251,7 +256,7 @@ int fullFileReversal(const char* file_name){
     strcat(new_file, file_name);
 
     //open file to write
-    int file_desc_w = openFile(new_file, 1, 1);
+    int file_desc_w = openFile(new_file, 0, 1);
     free(new_file);
 
     // file details to print the progress pecentage
@@ -378,7 +383,7 @@ int partialRangeReversal(const char* file_name, long long start_index, long long
     free(new_file);
 
 
-    off_t block_size = decideBlockSize(read_file_size);
+    ssize_t block_size = decideBlockSize(read_file_size);
 
     char* read_buffer = (char*)malloc(block_size);
     if(!read_buffer){
@@ -541,7 +546,6 @@ int partialRangeReversal(const char* file_name, long long start_index, long long
 int main(int argc, char* argv[]){
     
     // checking if the type of operation value passed is correct or not
-    int j = 0;
     if(strlen(argv[2]) > 1){
         perror("type of operation value given wrong\n");
         exit(1);
