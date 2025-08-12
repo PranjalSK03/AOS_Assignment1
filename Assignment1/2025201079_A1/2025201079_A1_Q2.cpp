@@ -73,17 +73,16 @@ ssize_t getFileSize(int file_desc){
 }
 
 //to compare file size
-void compareFileSizes(int file_desc_new, int file_desc_old){
+bool compareFileSizes(int file_desc_new, int file_desc_old){
 
     ssize_t file_new_sz = getFileSize(file_desc_new);
     ssize_t file_old_sz = getFileSize(file_desc_old);
 
-    write(STDOUT_FILENO, "Both File Sizes are Same : ", strlen("Both File Sizes are Same : "));
     if(file_new_sz == file_old_sz){
-        write(STDOUT_FILENO, "Yes\n", strlen("Yes\n"));
-        return;
+        return 1;
     }
-    write(STDOUT_FILENO, "No\n", strlen("No\n"));
+    
+    return 0;
 
 }
 
@@ -193,6 +192,7 @@ void blockReversalValidation(const char* file_name_new, const char* file_name_ol
 
         if(units_read_old != units_read_new || strcmp(read_buffer_new, read_buffer_old) != 0){
             flag = 0;
+            cout<<"0_broke";
         }
 
     }
@@ -290,29 +290,264 @@ void fullReversalValidation(const char* file_name_new, const char* file_name_old
     closeFile(file_desc_old);
     free(read_buffer_new);
     free(read_buffer_old);
-}
-
-void partialReversalValidation(const char* file_name_new, const char* file_name_old, int file_desc_new, int file_desc_old, long long start_index, long long end_index){
     
 }
 
-void printPermission(const char* usr_type, const char* file_name, bool isDir, int status_mode, int flag_type){
+void partialReversalValidation(const char* file_name_new, const char* file_name_old, int file_desc_new, int file_desc_old, long long start_index, long long end_index){
 
+    ssize_t file_new_sz = getFileSize(file_desc_new);
+    ssize_t file_old_sz = getFileSize(file_desc_old);
+
+    long long block_size = decideBlockSize(file_new_sz);
+
+    char* read_buffer_new = (char*)malloc(block_size);
+    if(!read_buffer_new){
+        perror("malloc failed to allocate space\n");
+        closeFile(file_desc_new);
+        closeFile(file_desc_old);
+        exit(1);
+    }
+
+    char* read_buffer_old = (char*)malloc(block_size);
+    if(!read_buffer_old){
+        perror("malloc failed to allocate space\n");
+        closeFile(file_desc_new);
+        closeFile(file_desc_old);
+        exit(1);
+    }
+
+    //first part validation
+    ssize_t units_read_new, units_read_old;
+    bool flag = 1;
+    off_t ptr_new = start_index, ptr_old = 0;
+
+    while(flag && ptr_new > 0){
+
+        ssize_t units_to_read = min((ssize_t)block_size, (ssize_t)ptr_new);
+
+        if(lseek(file_desc_old, ptr_old, SEEK_SET) == -1){
+            perror("failed to move file pointer");
+            closeFile(file_desc_new);
+            closeFile(file_desc_old);
+            free(read_buffer_new);
+            free(read_buffer_old);
+            exit(1);
+        }
+
+        units_read_old = read(file_desc_old, read_buffer_old, units_to_read);
+        if(units_read_old == -1){
+            perror("failed to read data form the new file\n");
+            closeFile(file_desc_new);
+            closeFile(file_desc_old);
+            free(read_buffer_new);
+            free(read_buffer_old);
+            exit(1);
+        }
+
+        ptr_old = ptr_old + units_to_read;
+
+        ptr_new = ptr_new - units_to_read;
+
+        if(lseek(file_desc_new, ptr_new, SEEK_SET) == -1){
+            perror("failed to move file pointer");
+            closeFile(file_desc_new);
+            closeFile(file_desc_old);
+            free(read_buffer_new);
+            free(read_buffer_old);
+            exit(1);
+        }
+
+        units_read_new = read(file_desc_new, read_buffer_new, units_to_read);
+        if(units_read_new == -1){
+            perror("failed to read data form the new file\n");
+            closeFile(file_desc_new);
+            closeFile(file_desc_old);
+            free(read_buffer_new);
+            free(read_buffer_old);
+            exit(1);
+        }
+
+        flipString(read_buffer_new, units_read_new);
+
+        if(units_read_old != units_read_new || strcmp(read_buffer_new, read_buffer_old) != 0){
+            flag = 0;
+        }
+
+    }
+
+    if(flag == 0 || ptr_new > 0){
+        write(STDOUT_FILENO, "Whether file contents are correctly processed : No\n", strlen("Whether file contents are correctly processed : No\n"));
+        //return;
+    }   
+    else
+        flag = 1;
+
+    
+    //check for the middle part
+    ptr_new = (off_t)start_index;
+    ptr_old = (off_t)start_index;
+
+    while(flag && ptr_new <= end_index ){
+        
+        ssize_t units_to_read = min((ssize_t)block_size, (ssize_t)end_index - (ssize_t)ptr_new + 1);
+
+        if(lseek(file_desc_old, ptr_old, SEEK_SET) == -1){
+            perror("failed to move file pointer");
+            closeFile(file_desc_new);
+            closeFile(file_desc_old);
+            free(read_buffer_new);
+            free(read_buffer_old);
+            exit(1);
+        }
+
+        units_read_old = read(file_desc_old, read_buffer_old, units_to_read);
+        if(units_read_old == -1){
+            perror("failed to read data form the new file\n");
+            closeFile(file_desc_new);
+            closeFile(file_desc_old);
+            free(read_buffer_new);
+            free(read_buffer_old);
+            exit(1);
+        }
+
+        ptr_old = ptr_old + units_to_read;
+
+        if(lseek(file_desc_new, ptr_new, SEEK_SET) == -1){
+            perror("failed to move file pointer");
+            closeFile(file_desc_new);
+            closeFile(file_desc_old);
+            free(read_buffer_new);
+            free(read_buffer_old);
+            exit(1);
+        }
+
+        units_read_new = read(file_desc_new, read_buffer_new, units_to_read);
+        if(units_read_new == -1){
+            perror("failed to read data form the new file\n");
+            closeFile(file_desc_new);
+            closeFile(file_desc_old);
+            free(read_buffer_new);
+            free(read_buffer_old);
+            exit(1);
+        }
+
+        ptr_new = ptr_new + units_to_read;
+
+        if(units_read_old != units_read_new || strcmp(read_buffer_new, read_buffer_old) != 0){
+            flag = 0;
+        }
+
+    }
+
+    if(flag == 0 || ptr_new <= end_index){
+        write(STDOUT_FILENO, "Whether file contents are correctly processed : No\n", strlen("Whether file contents are correctly processed : No\n"));
+        //return;
+    }  
+    else
+        flag = 1;
+
+
+    //check for the end part
+    ptr_new = file_new_sz;
+    ptr_old = end_index+1;
+
+    while(flag && ptr_new > end_index + 1){
+
+        ssize_t units_to_read = min((ssize_t)block_size, (ssize_t)ptr_new - (ssize_t)end_index - 1);
+
+        if(lseek(file_desc_old, ptr_old, SEEK_SET) == -1){
+            perror("failed to move file pointer");
+            closeFile(file_desc_new);
+            closeFile(file_desc_old);
+            free(read_buffer_new);
+            free(read_buffer_old);
+            exit(1);
+        }
+
+        units_read_old = read(file_desc_old, read_buffer_old, units_to_read);
+        if(units_read_old == -1){
+            perror("failed to read data form the new file\n");
+            closeFile(file_desc_new);
+            closeFile(file_desc_old);
+            free(read_buffer_new);
+            free(read_buffer_old);
+            exit(1);
+        }
+
+        ptr_old = ptr_old + units_to_read;
+
+        ptr_new = ptr_new - units_to_read;
+
+        if(lseek(file_desc_new, ptr_new, SEEK_SET) == -1){
+            perror("failed to move file pointer");
+            closeFile(file_desc_new);
+            closeFile(file_desc_old);
+            free(read_buffer_new);
+            free(read_buffer_old);
+            exit(1);
+        }
+
+        units_read_new = read(file_desc_new, read_buffer_new, units_to_read);
+        if(units_read_new == -1){
+            perror("failed to read data form the new file\n");
+            closeFile(file_desc_new);
+            closeFile(file_desc_old);
+            free(read_buffer_new);
+            free(read_buffer_old);
+            exit(1);
+        }
+
+        flipString(read_buffer_new, units_read_new);
+
+        if(units_read_old != units_read_new || strcmp(read_buffer_new, read_buffer_old) != 0){
+            flag = 0;
+        }
+
+    }
+
+    if(flag == 0 || ptr_new > end_index + 1)
+        write(STDOUT_FILENO, "Whether file contents are correctly processed : No\n", strlen("Whether file contents are correctly processed : No\n"));
+    else
+        write(STDOUT_FILENO, "Whether file contents are correctly processed : Yes\n", strlen("Whether file contents are correctly processed : Yes\n"));
+    
+    closeFile(file_desc_new);
+    closeFile(file_desc_old);
+    free(read_buffer_new);
+    free(read_buffer_old);
+    
+}
+
+void printPermission(const char* usr_type, const char* file_name, bool isDir, int flag_to_check, int status_mode, int operation_type){
     const char* yes = "Yes";
     int sz_y = strlen(yes);
     const char* no = "No";
     int sz_n = strlen(no);
 
     write(STDOUT_FILENO, usr_type, strlen(usr_type));
-    write(STDOUT_FILENO, "has read permission on ", strlen("has read permission on "));
+    write(STDOUT_FILENO, "has ", strlen("has "));
+    switch(operation_type){
+        case 0:
+            write(STDOUT_FILENO, "read ", strlen("read "));
+            break;
+        case 1:
+            write(STDOUT_FILENO, "write ", strlen("write "));
+            break;
+        case 2:
+            write(STDOUT_FILENO, "execute ", strlen("execute "));
+            break;
+        default:
+            write(STDOUT_FILENO, "---- ", strlen("---- "));
+            break;
+    }
+    write(STDOUT_FILENO, "permission on ", strlen("permission on "));
     write(STDOUT_FILENO, file_name, strlen(file_name));
     if(isDir){
-        write(STDOUT_FILENO, "Directory : ", strlen("Directory : "));
+        write(STDOUT_FILENO, " Directory : ", strlen("Directory : "));
     } 
     else{
-        write(STDOUT_FILENO, "File : ", strlen("File : "));
+        write(STDOUT_FILENO, " File : ", strlen("File : "));
     }
-    if(flag_type & status_mode){  
+    if(status_mode & flag_to_check){  
         write(STDOUT_FILENO, yes, sz_y);
     }
     else{
@@ -344,18 +579,18 @@ void displayPermission(const char* file_name, bool isDir){
     else if(stat(file_name, &status) == 0){
 
         const char* user_type1 = "User ";
-        const char* user_type1 = "Group ";
-        const char* user_type1 = "Others ";
+        const char* user_type2 = "Group ";
+        const char* user_type3 = "Others ";
 
-        printPermission(user_type1, file_name, isDir, S_IRUSR, status.st_mode);
-        printPermission(user_type1, file_name, isDir, S_IWUSR, status.st_mode);
-        printPermission(user_type1, file_name, isDir, S_IXUSR, status.st_mode);
-        printPermission(user_type1, file_name, isDir, S_IRGRP, status.st_mode);
-        printPermission(user_type1, file_name, isDir, S_IWGRP, status.st_mode);
-        printPermission(user_type1, file_name, isDir, S_IXGRP, status.st_mode);
-        printPermission(user_type1, file_name, isDir, S_IROTH, status.st_mode);
-        printPermission(user_type1, file_name, isDir, S_IWOTH, status.st_mode);
-        printPermission(user_type1, file_name, isDir, S_IXOTH, status.st_mode);
+        printPermission(user_type1, file_name, isDir, S_IRUSR, status.st_mode, 0);
+        printPermission(user_type1, file_name, isDir, S_IWUSR, status.st_mode, 1);
+        printPermission(user_type1, file_name, isDir, S_IXUSR, status.st_mode, 2);
+        printPermission(user_type2, file_name, isDir, S_IRGRP, status.st_mode, 0);
+        printPermission(user_type2, file_name, isDir, S_IWGRP, status.st_mode, 1);
+        printPermission(user_type2, file_name, isDir, S_IXGRP, status.st_mode, 2);
+        printPermission(user_type3, file_name, isDir, S_IROTH, status.st_mode, 0);
+        printPermission(user_type3, file_name, isDir, S_IWOTH, status.st_mode, 1);
+        printPermission(user_type3, file_name, isDir, S_IXOTH, status.st_mode, 2);
         
     }
     else{
@@ -385,7 +620,7 @@ int main(int argc , char* argv[]){
 
     switch(file_reversal_type){
         case 0:{
-            // if valid no. of arguments for operation type 1
+
             if(argc != 5){
                 if(argc < 5)
                     perror("Too few arguments for Block wise Reversal Validataion \n EXPECTED FORMAT : <file_to_run> <old_file_path> <new_file_path> 0 <block_size>\n");
@@ -409,9 +644,16 @@ int main(int argc , char* argv[]){
             int file_desc_new = openFile(argv[1]);
             int file_desc_old = openFile(argv[2]);
 
-            compareFileSizes(file_desc_new, file_desc_old);
-
-            blockReversalValidation(argv[1], argv[2], file_desc_new, file_desc_old, block_size);
+            if(compareFileSizes(file_desc_new, file_desc_old)){
+                blockReversalValidation(argv[1], argv[2], file_desc_new, file_desc_old, block_size);
+                write(STDOUT_FILENO, "Both File Sizes are Same : ", strlen("Both File Sizes are Same : "));
+                write(STDOUT_FILENO, "Yes\n", strlen("Yes\n"));
+            }
+            else{
+                write(STDOUT_FILENO, "Whether file contents are correctly processed : No\n", strlen("Whether file contents are correctly processed : No\n"));
+                write(STDOUT_FILENO, "Both File Sizes are Same : ", strlen("Both File Sizes are Same : "));
+                write(STDOUT_FILENO, "No\n", strlen("No\n"));
+            }
 
             displayPermission(dir, 1);
 
@@ -423,7 +665,7 @@ int main(int argc , char* argv[]){
         }
 
         case 1:{
-            // if valid no. of arguments for operation type 1
+
             if(argc != 4){
                 if(argc < 4)
                     perror("Too few arguments for Full File Reversal \n EXPECTED FORMAT : <file_to_run> <old_file_path> <new_file_path> 1\n");
@@ -437,9 +679,16 @@ int main(int argc , char* argv[]){
 
             checkDirExists(dir);
 
-            compareFileSizes(file_desc_new, file_desc_old);
-
-            fullReversalValidation(argv[1], argv[2], file_desc_new, file_desc_old);
+            if(compareFileSizes(file_desc_new, file_desc_old)){
+                fullReversalValidation(argv[1], argv[2], file_desc_new, file_desc_old);
+                write(STDOUT_FILENO, "Both File Sizes are Same : ", strlen("Both File Sizes are Same : "));
+                write(STDOUT_FILENO, "Yes\n", strlen("Yes\n"));
+            }
+            else{
+                write(STDOUT_FILENO, "Whether file contents are correctly processed : No\n", strlen("Whether file contents are correctly processed : No\n"));
+                write(STDOUT_FILENO, "Both File Sizes are Same : ", strlen("Both File Sizes are Same : "));
+                write(STDOUT_FILENO, "No\n", strlen("No\n"));
+            }
 
             displayPermission(dir, 1);
 
@@ -451,7 +700,7 @@ int main(int argc , char* argv[]){
         }
 
         case 2:{
-            // if valid no. of arguments for operation type 1
+
             if(argc != 6){
                 if(argc < 6)
                     perror("Too few arguments for Partial Range Reversal Validation \n EXPECTED FORMAT : <file_to_run> <old_file_path> <new_file_path> 1 <start_index> <end_index>\n");
@@ -461,26 +710,31 @@ int main(int argc , char* argv[]){
                 
             }
 
-            long long start_index = checkValidIntegerAndConvert(argv[3], "Start Index");
+            long long start_index = checkValidIntegerAndConvert(argv[4], "Start Index");
 
-            long long end_index = checkValidIntegerAndConvert(argv[4], "End Index");
+            long long end_index = checkValidIntegerAndConvert(argv[5], "End Index");
 
             int file_desc_new = openFile(argv[1]);
             int file_desc_old = openFile(argv[2]);
 
             checkDirExists(dir);
 
-            compareFileSizes(file_desc_new, file_desc_old);
-
-            partialReversalValidation(argv[1], argv[2], file_desc_new, file_desc_old, start_index, end_index);
-
+            if(compareFileSizes(file_desc_new, file_desc_old)){
+                partialReversalValidation(argv[1], argv[2], file_desc_new, file_desc_old, start_index, end_index);
+                write(STDOUT_FILENO, "Both File Sizes are Same : ", strlen("Both File Sizes are Same : "));
+                write(STDOUT_FILENO, "Yes\n", strlen("Yes\n"));
+            }
+            else{
+                write(STDOUT_FILENO, "Whether file contents are correctly processed : No\n", strlen("Whether file contents are correctly processed : No\n"));
+                write(STDOUT_FILENO, "Both File Sizes are Same : ", strlen("Both File Sizes are Same : "));
+                write(STDOUT_FILENO, "No\n", strlen("No\n"));
+            }
+            
             displayPermission(dir, 1);
 
             displayPermission(argv[1], 0);
 
             displayPermission(argv[2], 0);
-
-
 
             break;
         }

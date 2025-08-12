@@ -143,6 +143,16 @@ ssize_t decideBlockSize(ssize_t file_size){
     return block_size;
 }
 
+ssize_t getFileSize(int file_desc){
+    struct stat file_status;
+    if(fstat(file_desc, &file_status) == -1){
+        perror("could'nt get the file status !\n");
+        closeFile(file_desc);
+        exit(1);
+    }
+    return file_status.st_size;
+}
+
 //function for block wise reversal
 int blockWiseReversal(const char* file_name, long long block_size){
 
@@ -151,6 +161,17 @@ int blockWiseReversal(const char* file_name, long long block_size){
 
     //open file to read
     int file_desc_r = openFile(file_name, 1, 0);
+
+    long long read_file_sz = getFileSize(file_desc_r);
+
+    if(block_size > read_file_sz){
+        write(STDERR_FILENO, "You gave block size greater than file size\n", strlen("You gave block size greater than file size\n"));
+        char file_size[100];
+        snprintf(file_size, sizeof(file_size), "choose a block size < %lld \n", read_file_sz);
+        write(STDERR_FILENO, file_size, strlen(file_size));
+        closeFile(file_desc_r);
+        exit(1);
+    }
 
     //creating and open new file to write into
     const char* initial_name = "Assignment1/0_";
@@ -447,7 +468,7 @@ int partialRangeReversal(const char* file_name, long long start_index, long long
 
     while(ptr <= end_index){
         
-        ssize_t units_to_read = min(block_size, (off_t)end_index - ptr + 1);
+        ssize_t units_to_read = min((ssize_t)block_size, (ssize_t)end_index - ptr + 1);
 
         if(lseek(file_desc_r, ptr, SEEK_SET) == -1){
             perror("failed to move file pointer");
@@ -572,6 +593,7 @@ int main(int argc, char* argv[]){
                 perror("block size too large .... your system might crash, give block size < 268,435, 456 (256 MB)");
                 exit(1);
             }
+            
 
             int status = blockWiseReversal(argv[1], block_size);
             if(status)
