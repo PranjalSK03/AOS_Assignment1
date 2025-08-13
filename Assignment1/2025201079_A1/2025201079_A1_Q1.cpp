@@ -597,9 +597,9 @@ int main(int argc, char* argv[]){
 
             int status = blockWiseReversal(argv[1], block_size);
             if(status)
-                write(STDOUT_FILENO, "\nBlock by block reversal was successful !", strlen("Block by block reversal was successful !"));
+                write(STDOUT_FILENO, "\nBlock by block reversal was successful !\n", strlen("\nBlock by block reversal was successful !\n"));
             else    
-                write(STDOUT_FILENO, "\nFail!!! Block by block reversal was unsuccessful !", strlen("Fail!!! Block by block reversal was unsuccessful !"));
+                write(STDOUT_FILENO, "\nFail!!! Block by block reversal was unsuccessful !\n", strlen("\nFail!!! Block by block reversal was unsuccessful !\n"));
 
 
             break;
@@ -618,7 +618,7 @@ int main(int argc, char* argv[]){
             int status = fullFileReversal(argv[1]);
 
             if(status == 1){
-                write(STDOUT_FILENO, "\n file reversed successfully\n", strlen("file reversed successfully\n"));
+                write(STDOUT_FILENO, "\n file reversed successfully\n", strlen("\n file reversed successfully\n"));
             }
 
             break;
