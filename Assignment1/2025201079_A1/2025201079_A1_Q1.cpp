@@ -170,7 +170,7 @@ int blockWiseReversal(const char* file_name, long long block_size){
     if(block_size > read_file_sz){
         write(STDERR_FILENO, "You gave block size greater than file size\n", strlen("You gave block size greater than file size\n"));
         char file_size[100];
-        snprintf(file_size, sizeof(file_size), "choose a block size < %lld \n", read_file_sz);
+        snprintf(file_size, sizeof(file_size), "choose a block size <= %lld \n", read_file_sz);
         write(STDERR_FILENO, file_size, strlen(file_size));
         closeFile(file_desc_r);
         exit(1);
@@ -200,7 +200,7 @@ int blockWiseReversal(const char* file_name, long long block_size){
         exit(1);
     }
 
-    off_t read_file_size = (off_t)read_file_size;
+    off_t read_file_size = (off_t)read_file_sz;
     off_t progress = 0;
     int prev_percentage = -1;
 
@@ -224,7 +224,7 @@ int blockWiseReversal(const char* file_name, long long block_size){
         
         //calculation of progress percentage and to display it
         progress = progress + units_written;
-        double percentage = ((double)progress * 100) / (double)read_file_size;
+        float percentage = ((float)progress * 100) / (float)read_file_size;
         if(percentage != prev_percentage){
             prev_percentage = percentage;
             char percentage_to_show[64];
@@ -359,7 +359,7 @@ int partialRangeReversal(const char* file_name, long long start_index, long long
         closeFile(file_desc_r);
         exit(1);
     }
-    if(end_index > read_file_size || start_index > read_file_size){
+    if(end_index >= read_file_size || start_index >= read_file_size){
         char file_lim[90];
         snprintf(file_lim, sizeof(file_lim), "index values should be < %ld", read_file_size);
         write(STDERR_FILENO, file_lim, strlen(file_lim));

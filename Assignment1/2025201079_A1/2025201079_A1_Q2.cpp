@@ -210,15 +210,20 @@ void displayPermission(const char* file_name, bool isDir){
         const char* user_type2 = "Group ";
         const char* user_type3 = "Others ";
 
-        printPermission(user_type1, file_name, isDir, S_IRUSR, status.st_mode, 0);
-        printPermission(user_type1, file_name, isDir, S_IWUSR, status.st_mode, 1);
-        printPermission(user_type1, file_name, isDir, S_IXUSR, status.st_mode, 2);
-        printPermission(user_type2, file_name, isDir, S_IRGRP, status.st_mode, 0);
-        printPermission(user_type2, file_name, isDir, S_IWGRP, status.st_mode, 1);
-        printPermission(user_type2, file_name, isDir, S_IXGRP, status.st_mode, 2);
-        printPermission(user_type3, file_name, isDir, S_IROTH, status.st_mode, 0);
-        printPermission(user_type3, file_name, isDir, S_IWOTH, status.st_mode, 1);
-        printPermission(user_type3, file_name, isDir, S_IXOTH, status.st_mode, 2);
+        char* path = strdup(file_name);
+        char* name = basename(path);
+
+        printPermission(user_type1, name, isDir, S_IRUSR, status.st_mode, 0);
+        printPermission(user_type1, name, isDir, S_IWUSR, status.st_mode, 1);
+        printPermission(user_type1, name, isDir, S_IXUSR, status.st_mode, 2);
+        printPermission(user_type2, name, isDir, S_IRGRP, status.st_mode, 0);
+        printPermission(user_type2, name, isDir, S_IWGRP, status.st_mode, 1);
+        printPermission(user_type2, name, isDir, S_IXGRP, status.st_mode, 2);
+        printPermission(user_type3, name, isDir, S_IROTH, status.st_mode, 0);
+        printPermission(user_type3, name, isDir, S_IWOTH, status.st_mode, 1);
+        printPermission(user_type3, name, isDir, S_IXOTH, status.st_mode, 2);
+
+        free(path);
         
     }
     else{
@@ -313,7 +318,7 @@ void blockReversalValidation(const char* file_name_new, const char* file_name_ol
         }
 
         //matching if block by block content same
-        if(units_read_old != units_read_new || strcmp(read_buffer_new, read_buffer_old) != 0){
+        if(units_read_old != units_read_new || memcmp(read_buffer_new, read_buffer_old, units_read_old) != 0){
             flag = 0;
         }
 
@@ -406,7 +411,7 @@ void fullReversalValidation(const char* file_name_new, const char* file_name_old
         }
 
         //matching if block by block content same
-        if(units_read_old != units_read_new || strcmp(read_buffer_new, read_buffer_old) != 0){
+        if(units_read_old != units_read_new || memcmp(read_buffer_new, read_buffer_old, units_read_old) != 0){
             flag = 0;
         }
 
@@ -431,19 +436,19 @@ void partialReversalValidation(const char* file_name_new, const char* file_name_
 
     //validating the indexes
     if(start_index < 0 || end_index < 0){
-        perror("start index and end index value shoudl be >= 0");
+        perror("start index and end index value shoudl be >= 0\n");
         closeFile(file_desc_new);
         exit(1);
     }
-    if(end_index > file_new_sz || end_index > file_old_sz || start_index > file_new_sz || start_index > file_old_sz){
+    if(end_index >= file_new_sz || start_index >= file_new_sz){
         char file_lim[90];
-        snprintf(file_lim, sizeof(file_lim), "index values should be < %ld", file_new_sz);
+        snprintf(file_lim, sizeof(file_lim), "index values should be < %ld\n", file_new_sz);
         perror(file_lim);
         closeFile(file_desc_new);
         exit(1);
     }
     if(start_index > end_index){
-        perror("start index value greater than end index value");
+        perror("start index value greater than end index value\n");
         closeFile(file_desc_new);
         exit(1);
     }
@@ -526,7 +531,7 @@ void partialReversalValidation(const char* file_name_new, const char* file_name_
         flipString(read_buffer_new, units_read_new);
 
         //matching if block by block content same
-        if(units_read_old != units_read_new || strcmp(read_buffer_new, read_buffer_old) != 0){
+        if(units_read_old != units_read_new || memcmp(read_buffer_new, read_buffer_old, units_read_old) != 0){
             flag = 0;
         }
 
@@ -534,11 +539,16 @@ void partialReversalValidation(const char* file_name_new, const char* file_name_
 
     if(flag == 0 || ptr_new > 0){
         write(STDOUT_FILENO, "Whether file contents are correctly processed : No\n", strlen("Whether file contents are correctly processed : No\n"));
+        closeFile(file_desc_new);
+        closeFile(file_desc_old);
+        free(read_buffer_new);
+        free(read_buffer_old);
+        return;
     }   
     else
         flag = 1;
 
-    
+
     //validate for the middle part
     ptr_new = (off_t)start_index;
     ptr_old = (off_t)start_index;
@@ -592,7 +602,7 @@ void partialReversalValidation(const char* file_name_new, const char* file_name_
         ptr_new = ptr_new + units_to_read;
 
         //matching if block by block content same
-        if(units_read_old != units_read_new || strcmp(read_buffer_new, read_buffer_old) != 0){
+        if(units_read_old != units_read_new || memcmp(read_buffer_new, read_buffer_old, units_read_old) != 0){
             flag = 0;
         }
 
@@ -600,6 +610,11 @@ void partialReversalValidation(const char* file_name_new, const char* file_name_
 
     if(flag == 0 || ptr_new <= end_index){
         write(STDOUT_FILENO, "Whether file contents are correctly processed : No\n", strlen("Whether file contents are correctly processed : No\n"));
+        closeFile(file_desc_new);
+        closeFile(file_desc_old);
+        free(read_buffer_new);
+        free(read_buffer_old);
+        return;
     }  
     else
         flag = 1;
@@ -661,7 +676,7 @@ void partialReversalValidation(const char* file_name_new, const char* file_name_
         flipString(read_buffer_new, units_read_new);
 
         //matching if block by block content same
-        if(units_read_old != units_read_new || strcmp(read_buffer_new, read_buffer_old) != 0){
+        if(units_read_old != units_read_new || memcmp(read_buffer_new, read_buffer_old, units_read_old) != 0){
             flag = 0;
         }
 
@@ -683,7 +698,7 @@ void partialReversalValidation(const char* file_name_new, const char* file_name_
 //------------------------------------------------Main Function starts --------------------------------------------
 int main(int argc , char* argv[]){
     // checking if the type of operation value passed is correct or not
-    if(argc < 6){
+    if(argc < 5){
         perror("for any operation min. no. o arguments is 5 and max 7\n");
         exit(1);
     }
@@ -697,7 +712,9 @@ int main(int argc , char* argv[]){
 
     //checking if the directory name matches with Assignment1
     const char* dir = "Assignment1";
-    if(strcmp(dir, argv[3]) != 0){
+    char* dir_path = strdup(argv[3]);
+    char* dir_name = basename(dir_path);
+    if(strcmp(dir, dir_name) != 0){
         perror("Directory name given wrong, must be 'Assignment1'\n");
         exit(1);
     }
@@ -708,8 +725,8 @@ int main(int argc , char* argv[]){
     char* newfile_dir_name = basename(newfile_dir_path);//extracting the directory name from the user give path
 
     //checking if the new file directory matches with given directory
-    if(strcmp(argv[3], newfile_dir_name) != 0){
-        perror("new file directory not same as directory given");
+    if(strcmp(dir_name, newfile_dir_name) != 0){
+        perror("new file directory not same as directory given\n");
         exit(1);
     }
 
@@ -744,14 +761,19 @@ int main(int argc , char* argv[]){
             checkDirExists(argv[3]);
 
             //chekcing if new file directory same as given directory
-            if(strcmp(newfile_dir_name, argv[3]) != 0){
-                perror("new file directory name not same as directory name given");
+            if(strcmp(newfile_dir_name, dir_name) != 0){
+                perror("new file directory name not same as directory name given\n");
                 free(newfile_path);
                 exit(1);
             }
+            free(dir_path);
 
+            
             // to check if filename of new file an old file is in correspondence
-            checkFilenameCorrespondence(0, newfile_name, argv[2]);
+            char* oldfile_path = strdup(argv[2]);
+            char* oldfile_name = basename(oldfile_path);
+            checkFilenameCorrespondence(0, newfile_name, oldfile_name);
+            free(oldfile_path);
 
             int file_desc_new = openFile(argv[1]);
             int file_desc_old = openFile(argv[2]);
@@ -769,14 +791,14 @@ int main(int argc , char* argv[]){
                 write(STDOUT_FILENO, "No\n", strlen("No\n"));
             }
 
-            //display permission for the directory
-            displayPermission(dir, 1);
-
             //display permission for the new file
             displayPermission(argv[1], 0);
 
             //display permission for the old file
             displayPermission(argv[2], 0);
+
+            //display permission for the directory
+            displayPermission(argv[3], 1);
 
             break;
         }
@@ -784,8 +806,8 @@ int main(int argc , char* argv[]){
         case 1:{
 
             // to check if no. of arguments are correct
-            if(argc != 4){
-                if(argc < 4)
+            if(argc != 5){
+                if(argc < 5)
                     perror("Too few arguments for Full File Reversal \n EXPECTED FORMAT : <file_to_run> <old_file_path> <new_file_path> 1\n");
                 else
                     perror("Uneccessary arguments give for Full File Reversal \n EXPECTED FORMAT : <file_to_run> <old_file_path> <new_file_path> 1\n");
@@ -796,14 +818,19 @@ int main(int argc , char* argv[]){
             checkDirExists(argv[3]);
 
             //chekcing if new file directory same as given directory
-            if(strcmp(newfile_dir_name, argv[3]) != 0){
-                perror("new file directory name not same as directory name given");
+            if(strcmp(newfile_dir_name, dir_name) != 0){
+                perror("new file directory name not same as directory name given\n");
                 free(newfile_path);
                 exit(1);
             }
+            free(dir_path);
+
 
             // to check if filename of new file an old file is in correspondence
-            checkFilenameCorrespondence(1, newfile_name, argv[2]);
+            char* oldfile_path = strdup(argv[2]);
+            char* oldfile_name = basename(oldfile_path);
+            checkFilenameCorrespondence(1, newfile_name, oldfile_name);
+            free(oldfile_path);
 
             int file_desc_new = openFile(argv[1]);
             int file_desc_old = openFile(argv[2]);
@@ -821,14 +848,14 @@ int main(int argc , char* argv[]){
                 write(STDOUT_FILENO, "No\n", strlen("No\n"));
             }
 
-            //display permission for the directory
-            displayPermission(dir, 1);
-
             //display permission for the new file
             displayPermission(argv[1], 0);
 
             //display permission for the old file
             displayPermission(argv[2], 0);
+
+            //display permission for the directory
+            displayPermission(argv[3], 1);
 
             break;
         }
@@ -836,8 +863,8 @@ int main(int argc , char* argv[]){
         case 2:{
 
             // to check if no. no. of arguments are correct
-            if(argc != 6){
-                if(argc < 6)
+            if(argc != 7){
+                if(argc < 7)
                     perror("Too few arguments for Partial Range Reversal Validation \n EXPECTED FORMAT : <file_to_run> <old_file_path> <new_file_path> 1 <start_index> <end_index>\n");
                 else
                     perror("Uneccessary arguments give for Partial Range Reversal Validation \n EXPECTED FORMAT : <file_to_run> <old_file_path> <new_file_path> 1 <start_index> <end_index>\n");
@@ -854,14 +881,18 @@ int main(int argc , char* argv[]){
             checkDirExists(argv[3]);
 
             //chekcing if new file directory same as given directory
-            if(strcmp(newfile_dir_name, argv[3]) != 0){
-                perror("new file directory name not same as directory name given");
+            if(strcmp(newfile_dir_name, dir_name) != 0){
+                perror("new file directory name not same as directory name given\n");
                 free(newfile_path);
                 exit(1);
             }
-// if same then perform whether file operation is performed optimally or not
+            free(dir_path);
+
             // to check if filename of new file an old file is in correspondence
-            checkFilenameCorrespondence(2, newfile_name, argv[2]);
+            char* oldfile_path = strdup(argv[2]);
+            char* oldfile_name = basename(oldfile_path);
+            checkFilenameCorrespondence(2, newfile_name, oldfile_name);
+            free(oldfile_path);
 
             int file_desc_new = openFile(argv[1]);
             int file_desc_old = openFile(argv[2]);
@@ -879,14 +910,14 @@ int main(int argc , char* argv[]){
                 write(STDOUT_FILENO, "No\n", strlen("No\n"));
             }
             
-            //display permission for the directory
-            displayPermission(dir, 1);
-
-            //display permission for the new file
+             //display permission for the new file
             displayPermission(argv[1], 0);
 
             //display permission for the old file
             displayPermission(argv[2], 0);
+
+            //display permission for the directory
+            displayPermission(argv[3], 1);
 
             break;
         }
