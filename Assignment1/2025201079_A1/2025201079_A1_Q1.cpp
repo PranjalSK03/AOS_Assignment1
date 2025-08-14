@@ -1,8 +1,8 @@
 #include<iostream>
 #include<unistd.h>
-#include<sys/stat.h>
-#include<sys/types.h>
-#include<fcntl.h>
+#include<sys/stat.h>//to get status of file and directories
+#include<sys/types.h>//to get variable types used e.g ssize_t
+#include<fcntl.h>// to get file control options
 #include<string.h>
 using namespace std;
 
@@ -18,9 +18,9 @@ void flipString(char* str, ssize_t n){
 //create directory with given name
 void createDir(const char *dirname){
    
-    struct stat dir_status = {0};
+    struct stat dir_status = {0}; // standard status structure to get directory status
 
-    if(stat(dirname, &dir_status) == -1){
+    if(stat(dirname, &dir_status) == -1){ // function to intialize directory status strucutre and if it returns -1 then 
         if(mkdir(dirname, 0700) == -1){
             perror("Error creating directory\n");
             exit(1);
@@ -30,7 +30,7 @@ void createDir(const char *dirname){
         }
     }
     else{
-        if(S_ISDIR(dir_status.st_mode))
+        if(S_ISDIR(dir_status.st_mode)) // function to check if given directory exists or not
             write(STDOUT_FILENO, "Directory already exists\n", strlen("Directory already exists\n"));
         else
             write(STDERR_FILENO, "An files exists in the folder with same name\n", strlen("An files exists in the folder with same name\n"));
@@ -43,7 +43,7 @@ void createDir(const char *dirname){
 int openFile(const char* file_name, bool flag_read, bool flag_write){
     int file_desc;
     if(flag_read && flag_write){
-
+        //open in read and write mode both
         file_desc = open(file_name, O_RDWR | O_CREAT, 0600);
         if(file_desc == -1){
             perror("Error !!! could'nt open the file in read write mode\n");
@@ -51,13 +51,14 @@ int openFile(const char* file_name, bool flag_read, bool flag_write){
         }
     }
     else if(flag_read){
-
+        //open in read only mode
         file_desc = open(file_name, O_RDONLY, 0644);
 
         if(file_desc == -1){
             if(errno == ENOENT){
                 write(STDERR_FILENO, "No File named : ", strlen("No File named : "));
                 write(STDERR_FILENO, file_name, strlen(file_name));
+                perror("\n");
             }
             else{
                 perror("Error !!! could'nt open the file\n");
@@ -66,7 +67,7 @@ int openFile(const char* file_name, bool flag_read, bool flag_write){
         }
     } 
     else if(flag_write){
-
+        //open file in write only mode, and if no file exits create it, or if file exists then clear its content
         file_desc = open(file_name, O_TRUNC | O_WRONLY | O_CREAT, 0600);
         if(file_desc == -1){
             perror("Error !!! could'nt open file to write \n");
@@ -78,7 +79,7 @@ int openFile(const char* file_name, bool flag_read, bool flag_write){
         exit(1);
     }
     
-
+    //returing the file descriptor
     return file_desc;
 }
 
@@ -143,6 +144,7 @@ ssize_t decideBlockSize(ssize_t file_size){
     return block_size;
 }
 
+//to claculate the file size
 ssize_t getFileSize(int file_desc){
     struct stat file_status;
     if(fstat(file_desc, &file_status) == -1){
@@ -162,8 +164,9 @@ int blockWiseReversal(const char* file_name, long long block_size){
     //open file to read
     int file_desc_r = openFile(file_name, 1, 0);
 
-    long long read_file_sz = getFileSize(file_desc_r);
+    long long read_file_sz = (long long)getFileSize(file_desc_r);
 
+    //to check if block size is < file size if no then throw error
     if(block_size > read_file_sz){
         write(STDERR_FILENO, "You gave block size greater than file size\n", strlen("You gave block size greater than file size\n"));
         char file_size[100];
@@ -197,16 +200,7 @@ int blockWiseReversal(const char* file_name, long long block_size){
         exit(1);
     }
 
-    // file details to print the progress pecentage
-    struct stat file_status;
-    if(fstat(file_desc_r, &file_status) == -1){
-        perror("could'nt get the file status!");
-        closeFile(file_desc_r);
-        closeFile(file_desc_w);
-        exit(1);
-    }
-
-    off_t read_file_size = file_status.st_size;
+    off_t read_file_size = (off_t)read_file_size;
     off_t progress = 0;
     int prev_percentage = -1;
 
@@ -214,10 +208,11 @@ int blockWiseReversal(const char* file_name, long long block_size){
     // reading the file and reversing the block and writing it
     ssize_t units_read, units_written;
 
-    while((units_read = read(file_desc_r, read_buffer, block_size)) > 0){
+    //loop goes till no data left to read or error occurs
+    while((units_read = read(file_desc_r, read_buffer, block_size)) > 0){ // units read > 0 means some content is read
         flipString(read_buffer, units_read);
 
-        //writing the file
+        //writing the file using buffer content
         units_written = write(file_desc_w, read_buffer, units_read);
         if(units_written != units_written){
             perror("writing in the file failed");
@@ -227,21 +222,19 @@ int blockWiseReversal(const char* file_name, long long block_size){
             exit(1);
         }
         
-        //calculation of progress
+        //calculation of progress percentage and to display it
         progress = progress + units_written;
-        float percentage = ((float)progress * 100) / (float)read_file_size;
-
-        // for the progress percentage
+        double percentage = ((double)progress * 100) / (double)read_file_size;
         if(percentage != prev_percentage){
             prev_percentage = percentage;
             char percentage_to_show[64];
             snprintf(percentage_to_show, sizeof(percentage_to_show), "\r Progress : %.2f%%", percentage);
             write(STDERR_FILENO, percentage_to_show, strlen(percentage_to_show));
-            fflush(stderr);
+            fflush(stdout);
         }
 
     }
-    if(units_read == -1){
+    if(units_read == -1){ //if loops exits and units read value is -1 then throw as could'nt read data
         perror("failed to read data form the file");
         closeFile(file_desc_r);
         closeFile(file_desc_w);
@@ -280,18 +273,10 @@ int fullFileReversal(const char* file_name){
     int file_desc_w = openFile(new_file, 0, 1);
     free(new_file);
 
-    // file details to print the progress pecentage
-    struct stat file_status;
-    if(fstat(file_desc_r, &file_status) == -1){
-        perror("could'nt get the file status !");
-        closeFile(file_desc_r);
-        closeFile(file_desc_w);
-        exit(1);
-    }
-
-    off_t read_file_size = file_status.st_size;
+    off_t read_file_size = (off_t)getFileSize(file_desc_r);
     off_t block_size = decideBlockSize(read_file_size);
 
+    //allocating buffer of block size to read data block by block
     char* read_buffer = (char*)malloc(block_size);
     if(!read_buffer){
         perror("malloc failed to allocate space\n");
@@ -305,8 +290,9 @@ int fullFileReversal(const char* file_name){
 
     while(ptr > 0){
         
-        ssize_t units_to_read = min(block_size, ptr);
+        ssize_t units_to_read = min((ssize_t)block_size, (ssize_t)ptr);
 
+        // the blocks are read from back of the file
         ptr = ptr - units_to_read;
 
         if(lseek(file_desc_r, ptr, SEEK_SET) == -1){
@@ -326,8 +312,10 @@ int fullFileReversal(const char* file_name){
             exit(1);
         }
 
+        //reverse the content of buffer
         flipString(read_buffer, units_read);
 
+        //write the block in the new file
         units_written = write(file_desc_w, read_buffer, units_read);
         if(units_written == -1){
             perror("error while writing the file\n");
@@ -337,14 +325,14 @@ int fullFileReversal(const char* file_name){
             exit(1);
         }
 
+        //to display the progress percentage
         double percentage = ((double)(read_file_size - ptr)  * 100)/ (double)read_file_size;
         char percentage_to_show[64];
         snprintf(percentage_to_show, sizeof(percentage_to_show), "\r Progress : %.2f%%", percentage);
         write(STDOUT_FILENO, percentage_to_show, strlen(percentage_to_show));
-        fflush(stdout);
+        fflush(stdout);//flushes the content of stdout immediatedly from the buffer
 
     }
-
 
     free(read_buffer);
     closeFile(file_desc_r);
@@ -363,29 +351,24 @@ int partialRangeReversal(const char* file_name, long long start_index, long long
     //open the file to read
     int file_desc_r = openFile(file_name, 1, 0);
 
-    struct stat file_status;
-    if(fstat(file_desc_r, &file_status) == -1){
-        perror("could'nt get the file status !");
-        closeFile(file_desc_r);
-        exit(1);
-    }
-    ssize_t read_file_size = file_status.st_size;
+    ssize_t read_file_size = getFileSize(file_desc_r);
     
     //validating the indexes
     if(start_index < 0 || end_index < 0){
-        perror("start index and end index value shoudl be >= 0");
+        perror("start index and end index value shoudl be >= 0\n");
         closeFile(file_desc_r);
         exit(1);
     }
     if(end_index > read_file_size || start_index > read_file_size){
         char file_lim[90];
         snprintf(file_lim, sizeof(file_lim), "index values should be < %ld", read_file_size);
-        perror(file_lim);
+        write(STDERR_FILENO, file_lim, strlen(file_lim));
+        write(STDERR_FILENO, "\n", strlen("\n"));
         closeFile(file_desc_r);
         exit(1);
     }
     if(start_index > end_index){
-        perror("start index value greater than end index value");
+        perror("start index value greater than end index value\n");
         closeFile(file_desc_r);
         exit(1);
     }
@@ -406,6 +389,7 @@ int partialRangeReversal(const char* file_name, long long start_index, long long
 
     ssize_t block_size = decideBlockSize(read_file_size);
 
+    //allocating buffer for the reading the input file content
     char* read_buffer = (char*)malloc(block_size);
     if(!read_buffer){
         perror("malloc failed to allocate space\n");
@@ -421,8 +405,9 @@ int partialRangeReversal(const char* file_name, long long start_index, long long
 
     while(ptr > 0){
         
-        ssize_t units_to_read = min(block_size, ptr);
+        ssize_t units_to_read = min((ssize_t)block_size, (ssize_t)ptr);
 
+        //readin the file from start - 1 index to the start of file
         ptr = ptr - units_to_read;
 
         if(lseek(file_desc_r, ptr, SEEK_SET) == -1){
@@ -442,8 +427,10 @@ int partialRangeReversal(const char* file_name, long long start_index, long long
             exit(1);
         }
 
+        //reverse the buffer content
         flipString(read_buffer, units_read);
 
+        //write the buffer content to the new file
         units_written = write(file_desc_w, read_buffer, units_read);
         if(units_written == -1){
             perror("error while writing the file\n");
@@ -453,8 +440,8 @@ int partialRangeReversal(const char* file_name, long long start_index, long long
             exit(1);
         }
 
+        //to display the progress percentage
         unit_ctr = unit_ctr + units_to_read;
-
         double percentage = ((double)unit_ctr * 100)/ (double)read_file_size;
         char percentage_to_show[64];
         snprintf(percentage_to_show, sizeof(percentage_to_show), "\r Progress : %.2f%%", percentage);
@@ -470,6 +457,7 @@ int partialRangeReversal(const char* file_name, long long start_index, long long
         
         ssize_t units_to_read = min((ssize_t)block_size, (ssize_t)end_index - ptr + 1);
 
+        //reading the file from the start
         if(lseek(file_desc_r, ptr, SEEK_SET) == -1){
             perror("failed to move file pointer");
             closeFile(file_desc_r);
@@ -487,6 +475,7 @@ int partialRangeReversal(const char* file_name, long long start_index, long long
             exit(1);
         }
 
+        //writing the buffer content to the new file
         units_written = write(file_desc_w, read_buffer, units_read);
         if(units_written == -1){
             perror("error while writing the file\n");
@@ -498,8 +487,8 @@ int partialRangeReversal(const char* file_name, long long start_index, long long
 
         ptr = ptr + units_to_read;
 
+        //to display the progress percentage
         unit_ctr = unit_ctr + units_to_read;
-
         double percentage = ((double)unit_ctr * 100)/ (double)read_file_size;
         char percentage_to_show[64];
         snprintf(percentage_to_show, sizeof(percentage_to_show), "\r Progress : %.2f%%", percentage);
@@ -515,6 +504,7 @@ int partialRangeReversal(const char* file_name, long long start_index, long long
         
         ssize_t units_to_read = min(block_size, ptr - (off_t)end_index - 1);
 
+        //reading the file from the end of file till end + 1
         ptr = ptr - units_to_read;
 
         if(lseek(file_desc_r, ptr, SEEK_SET) == -1){
@@ -534,8 +524,10 @@ int partialRangeReversal(const char* file_name, long long start_index, long long
             exit(1);
         }
 
+        //reversing the buffer content
         flipString(read_buffer, units_read);
 
+        //writing the content of the buffer to the new file
         units_written = write(file_desc_w, read_buffer, units_read);
         if(units_written == -1){
             perror("error while writing the file\n");
@@ -545,8 +537,8 @@ int partialRangeReversal(const char* file_name, long long start_index, long long
             exit(1);
         }
 
+        //to diplay the progress percentage
         unit_ctr = unit_ctr + units_to_read;
-
         double percentage = ((double)unit_ctr * 100)/ (double)read_file_size;
         char percentage_to_show[64];
         snprintf(percentage_to_show, sizeof(percentage_to_show), "\r Progress : %.2f%%", percentage);
@@ -565,6 +557,15 @@ int partialRangeReversal(const char* file_name, long long start_index, long long
 
 // the main function starts here
 int main(int argc, char* argv[]){
+
+    //if no. of argument not in valid range throw error
+    if(argc < 3 && argc > 5){
+        perror("no. of arguments should be minimum 3 and maximum 5\n");
+        perror("Flag 0 EXPECTED FORMAT : <file_to_run> <input_file> 0 <block_size>\n");
+        perror("Flag 1 EXPECTED FORMAT : <file_to_run> <input_file> 1\n");
+        perror("Flag 2 EXPECTED FORMAT : <file_to_run> <input_file> 2 <start_index> <end_index>\n");
+        exit(1);
+    }
     
     // checking if the type of operation value passed is correct or not
     if(strlen(argv[2]) > 1){
@@ -584,9 +585,10 @@ int main(int argc, char* argv[]){
                 exit(1);
             }
 
+            //checking if the block size is valid integer or not
             long long block_size = checkValidIntegerAndConvert(argv[3], "Block size");
             if(block_size <= 0){
-                perror("block size not valid ... either 0 or -ve");
+                perror("block size not valid ... entered either 0 or -ve value");
                 exit(1);
             }
             if(block_size > 268435456){
@@ -595,6 +597,7 @@ int main(int argc, char* argv[]){
             }
             
 
+            //to perform the block wise reversal
             int status = blockWiseReversal(argv[1], block_size);
             if(status)
                 write(STDOUT_FILENO, "\nBlock by block reversal was successful !\n", strlen("\nBlock by block reversal was successful !\n"));
@@ -615,8 +618,8 @@ int main(int argc, char* argv[]){
                 exit(1);
             }
 
+            //performing full file reversal
             int status = fullFileReversal(argv[1]);
-
             if(status == 1){
                 write(STDOUT_FILENO, "\n file reversed successfully\n", strlen("\n file reversed successfully\n"));
             }
@@ -634,13 +637,12 @@ int main(int argc, char* argv[]){
                 exit(1);
             }
 
+            //check valid integer value for start and end index
             long long start_index = checkValidIntegerAndConvert(argv[3], "Start Index");
-
             long long end_index = checkValidIntegerAndConvert(argv[4], "End Index");
 
-
+            //performing partial range reversal
             int status = partialRangeReversal(argv[1], start_index, end_index);
-
             if(status == 1){
                 write(STDOUT_FILENO, "\n partial range reversal of file successful\n", strlen("\n partial range reversal of file successful\n"));
             }
@@ -649,11 +651,10 @@ int main(int argc, char* argv[]){
         }
 
         default:
+            //if none of the valid flags given then exit
             perror("No such operation exists \n");
             return 1;
     }
-
-    // creating a folder with given permissions
 
     return 0;
 }

@@ -28,7 +28,7 @@ void checkDirExists(const char *dirname){
         exit(1);
     }
     else{
-        if(S_ISDIR(dir_status.st_mode)) // function to check if given directory exits or not
+        if(S_ISDIR(dir_status.st_mode)) // function to check if given directory exists or not
             write(STDOUT_FILENO, "Directory is created : Yes\n", strlen("Directory is created : Yes\n"));
         else{
             perror("Someother problem with reading directory\n");
