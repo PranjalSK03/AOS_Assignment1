@@ -1,0 +1,16 @@
+cd ..
+hitory 4
+history 4
+exit
+echo hello
+hi
+history 5
+exit
+history 5
+exit
+history 5
+history
+exit
+history 5exit
+exit
+histroy 5
