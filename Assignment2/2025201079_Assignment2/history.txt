@@ -1,16 +1,20 @@
-cd ..
-hitory 4
-history 4
+./t
+pinfo 9573
+pinfo 9572
+pinfo 9573
+g++ test2.cpp -o t2
+./t2
+pinfo 10682
+./t2
+pinfo 4701
 exit
-echo hello
-hi
-history 5
 exit
-history 5
-exit
-history 5
-history
-exit
-history 5exit
-exit
-histroy 5
+./t2
+pinfo 5317
+pinfo
+pinfo 5230
+pinfo 5230
+./t2
+pinfo 5903
+pinfo 6027
+pinfo

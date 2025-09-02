@@ -1,7 +1,6 @@
 
 #include "headers.h"
 
-
 // to show the initial command line
 string buildMyTerminal(char *home_dir){
 
@@ -38,7 +37,7 @@ string buildMyTerminal(char *home_dir){
 
 // To Tokenize the string
 vector<vector<string>> tokenize(char* input){
-    //separationg multiple command
+    //separating multiple command
     char* command = strtok(input, ";\n");
     vector<vector<string>> tokenized_str;
     while(command){
@@ -99,17 +98,6 @@ int checkValidIntegerAndConvert(const char* str, const char* type){
     return stoi(str);
 }
 
-#include <signal.h>
-
-//to handle Ctrl + C
-void sigintHandler(int signum) {
-    cout << "\n";
-    rl_on_new_line();// to move GNU readline to new 
-    rl_replace_line("", 0);// to clear the input
-    rl_redisplay();
-}
-
-
 
 int main(){
 
@@ -119,16 +107,33 @@ int main(){
         exit(1);
     }
 
+    //intializing the handlers
     signal(SIGINT, sigintHandler);
+    signal(SIGTSTP, SIG_IGN);
+    signal(SIGTTIN, SIG_IGN);
+    signal(SIGTTOU, SIG_IGN);
+
+
+    pid_t pskShell_pgid = getpid();
+    setpgid(pskShell_pgid, pskShell_pgid);
+    tcsetpgrp(STDIN_FILENO, pskShell_pgid);
+
+    //loading commands to so to autocomplete on TAB
+    load_system_commands();
+    rl_attempted_completion_function = my_completion;
 
     //loading previous history
     string home_path_history(init_home_cwd);
+    string prev_command = "";
     queue<string> history = getHistory((home_path_history + "/history.txt").c_str());
     while(!history.empty()){
         add_history(history.front().c_str());
+        prev_command = history.front();
         history.pop();
     }
 
+
+    // the repetetive shell
     while(1){
 
         char *inp = readline(buildMyTerminal(init_home_cwd).c_str());
@@ -136,6 +141,31 @@ int main(){
             return 0;
         }
 
+        // to add the new command to the history text file
+        string whole_command(inp);
+
+        history = getHistory((home_path_history + "/history.txt").c_str());
+        if(!history.empty() && history.front() == ".%."){
+            cout<<"error maintaing the history (read)"<<endl;
+        }
+        else{
+            if (!whole_command.empty()) {
+                if(prev_command != whole_command){
+                    if(history.size() == 20) 
+                        history.pop();
+                    history.push(whole_command);
+                    prev_command = whole_command;
+                }
+                int save_status = saveHistoryToFile(history, (home_path_history + "/history.txt").c_str());
+                if(save_status == -1){
+                    cout<<"error maintaing the history (write)"<<endl;
+                }
+            }
+        }
+        add_history(whole_command.c_str());
+
+
+        //recieving tokenized string
         vector<vector<string>> tokenized_str = tokenize(inp);
         int no_of_commands = tokenized_str.size();
         if(no_of_commands == 0)
@@ -145,40 +175,10 @@ int main(){
         for(int i = 0; i<no_of_commands; i++){
 
             int command_len = tokenized_str[i].size();
-            //if no command then skip
-            if(command_len == 0){
+            if(command_len == 0){ //if no command then skip
                 break;
             }
 
-            // to add the new command to the history text file
-            string whole_command = "";
-            for(int k = 0; k<command_len; k++){
-                if(k != 0){
-                    whole_command += " ";
-                }
-                whole_command += tokenized_str[i][k];
-            }
-
-            history = getHistory((home_path_history + "/history.txt").c_str());
-            if(!history.empty() && history.front() == ".%."){
-                cout<<"error maintaing the history (read)"<<endl;
-            }
-            else{
-                if (!whole_command.empty()) {
-                    if(history.front() != whole_command){
-                        if(history.size() == 20) 
-                            history.pop();
-                        history.push(whole_command);
-                    }
-                    int save_status = saveHistoryToFile(history, (home_path_history + "/history.txt").c_str());
-                    if(save_status == -1){
-                        cout<<"error maintaing the history (write)"<<endl;
-                    }
-                }
-            }
-            add_history(whole_command.c_str());
-
-            
             //executing for different commands
             if(tokenized_str[i][0] == "cd"){
                 int res_val = myChangeDir(init_home_cwd, prev_dir, tokenized_str[i], command_len);
@@ -190,15 +190,20 @@ int main(){
                 }
             }
 
-            //ls
+            //to list the files in current directory
             else if(tokenized_str[i][0] == "ls"){
-                cout<<"ls here"<<endl;
+                int ret_val = listFileFolders(tokenized_str[i]);
+                if(ret_val == -1){
+                    cout<<"error executing listing command"<<endl;
+                }
             }
 
             //echo
             else if(tokenized_str[i][0] == "echo"){
+
                 string text = "";
                 bool for_file = 0;
+
                 for(int j = 1; j<command_len; j++){
                     if(j != 1){
                         text += " ";
@@ -232,11 +237,14 @@ int main(){
 
             //pwd
             else if(tokenized_str[i][0] == "pwd"){
+
                 char cwd[PATH_MAX];
+
                 if (!getcwd(cwd, PATH_MAX)) {
                     perror("could'nt get the current working !");
                     return -1;
                 }
+
                 string curr_path(cwd);
                 string home_path(init_home_cwd);
 
@@ -248,7 +256,11 @@ int main(){
 
             //pinfo
             else if(tokenized_str[i][0] == "pinfo"){
-                cout<<"pinfo"<<endl;
+                if(command_len > 2){
+                    cout<<"uneccessary parameters for pinfo"<<endl;
+                    continue;
+                }
+                programInfo(tokenized_str[i]);
             }
 
             //history
@@ -275,10 +287,11 @@ int main(){
                         cout<<"wrong kind of value is given as parameter for history command"<<endl;
                     }
                     else{
-                        if(ret_val > 0 && ret_val <= 20){
+                        if(ret_val <= 0 && ret_val > 20){
                             cout<<"min history 1 shown, max history 20 shown"<<endl;
                         }
-                        printHistory(ret_val, cmd_hist);
+                        else
+                            printHistory(ret_val, cmd_hist);
                     }
 
                 }
@@ -288,12 +301,47 @@ int main(){
 
             }
 
+            //to search for file or folder
+            else if(tokenized_str[i][0] == "search"){
+
+                for(int j = 1; j<command_len; j++){
+                    int true_count = 0;
+                    cout<<"for : " + tokenized_str[i][j]<<" ---> ";
+                    int ret_val = searchFileFolder(init_home_cwd, tokenized_str[i][j], &true_count);
+                    if(ret_val == -1){
+                        cout<<"internal error while searching for file or folder"<<endl;
+                        continue;
+                    }
+                    if(true_count == 0){
+                        cout<<"False"<<endl;
+                    }
+                }
+                    
+            }
+
             else if(tokenized_str[i][0] == "exit"){
                 return 0;
             }
             
             else{
-                cout<<"execvp"<<endl;
+                //use of execvp for non myshell commands
+                bool is_background = false;
+
+                //checkin for background process if 
+                if (!tokenized_str[i].empty() && tokenized_str[i].back() == "&") {
+                    is_background = true;
+                    tokenized_str[i].pop_back();
+                    command_len--;
+                }
+
+                int ret_val = nonMyShellCommands(command_len, tokenized_str[i], is_background);
+                if(ret_val == -1){
+                    cout<<"error while trying to execute you command";
+                }
+                else if(ret_val == 0){
+                    cout<<"some other kind of error with child process occured";
+                }
+
             }
         }
 

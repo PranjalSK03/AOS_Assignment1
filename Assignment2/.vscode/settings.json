@@ -8,6 +8,16 @@
         "forward_list": "cpp",
         "list": "cpp",
         "string_view": "cpp",
-        "span": "cpp"
+        "span": "cpp",
+        "iostream": "cpp",
+        "bitset": "cpp",
+        "initializer_list": "cpp",
+        "ranges": "cpp",
+        "stacktrace": "cpp",
+        "regex": "cpp",
+        "valarray": "cpp",
+        "chrono": "cpp",
+        "typeindex": "cpp",
+        "typeinfo": "cpp"
     }
 }

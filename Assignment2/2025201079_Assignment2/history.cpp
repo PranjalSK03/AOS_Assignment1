@@ -67,7 +67,7 @@ void printHistory(int k, queue<string> &history){
     }
     int n = v_hist.size();
     if(n < k){
-        n = k;
+        k = n;
     }
     for(int i = n-k; i<n; i++)
         cout<<v_hist[i]<<endl;
