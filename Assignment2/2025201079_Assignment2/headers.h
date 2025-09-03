@@ -25,6 +25,7 @@ using namespace std;
 
 //signal handler
 void sigintHandler(int signum);
+void sigchldHandler(int sig);
 
 // for file handling
 int openFile(const char* file_name, bool flag_read, bool flag_write, bool flag_append);
@@ -37,7 +38,8 @@ int outputRedirectTrunc(string s, string file_name_str);
 
 //main.cpp functions
 string buildMyTerminal(char *home_dir);
-vector<vector<string>> tokenize(char* input);
+vector<string> tokenize_level1(char* input);
+vector<string> tokenize_space(string &l1_tokenization);
 int checkValidIntegerAndConvert(const char* str, const char* type);
 
 //for the history manintainence
@@ -66,6 +68,13 @@ int listFileFolders(vector<string> &command);
 //for program information command (pinfo)
 string convertFileContentToString(const string &path);
 void programInfo(const vector<string> &command);
+
+//cmd.cpp
+int command_decision(vector<string> &tokenized_str, char* init_home_cwd, char* prev_dir, string &home_path_history, queue<string> &history);
+
+//pipeline.cpp
+int executeBuiltinWithPipe(vector<string> &cmd, int in_fd, int out_fd, char* init_home_cwd, char* prev_dir, string &home_path_history, queue<string> &history);
+int runPipeline(vector<vector<string>> &commands, char* init_home_cwd, char* prev_dir, string &home_path_history, queue<string> &history);
 
 
 #endif

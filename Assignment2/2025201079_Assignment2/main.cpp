@@ -19,7 +19,7 @@ string buildMyTerminal(char *home_dir){
     struct passwd *user = getpwuid(getuid());
 
     if(!user){
-        cout<<"could'nt get user id"<<endl;
+        cout<<"could'nt get user id\n"<<flush;
         exit(1);
     }
     string username = user->pw_name;
@@ -35,36 +35,67 @@ string buildMyTerminal(char *home_dir){
 
 }
 
-// To Tokenize the string
-vector<vector<string>> tokenize(char* input){
-    //separating multiple command
-    char* command = strtok(input, ";\n");
-    vector<vector<string>> tokenized_str;
-    while(command){
-        vector<string> token;
-        int i = 0;
-        
-        while(command[i] == ' ' || command[i] == '\t'){
-            i++;
+vector<string> tokenize_space(string &l1_tokenization){
+
+    vector<string> tokenized_str;
+
+    int j = 0;
+    while(l1_tokenization[j] == ' ' || l1_tokenization[j] == '\t'){
+        j++;
+    }
+    while(l1_tokenization[j] != '\0'){
+        string s = "";
+        while (l1_tokenization[j] != '\0' && l1_tokenization[j] != ' ' && l1_tokenization[j] != '\t') {
+            s.push_back(l1_tokenization[j]);
+            j++;
         }
-        while(command[i] != '\0'){
-            string s = "";
-            while (command[i] != '\0' && command[i] != ' ' && command[i] != '\t') {
-                s.push_back(command[i]);
-                i++;
-            }
-            if(s.size() > 0){
-                token.push_back(s);
-            }
-            while(command[i] == ' ' || command[i] == '\t'){
-                i++;
-            }        
+        if(s.size() > 0){
+            tokenized_str.push_back(s);
         }
-        tokenized_str.push_back(token);
-        command = strtok(NULL, ";\n");
+        while(l1_tokenization[j] == ' ' || l1_tokenization[j] == '\t'){
+            j++;
+        }        
     }
     
     return tokenized_str;
+    
+}
+
+// To Tokenize the string on basis of ; and \n
+vector<string> tokenize_level1(char* input){
+    //separating multiple command
+    char* command = strtok(input, ";\n");
+    vector<string> tokenized_str_l1;
+    while(command){
+        string cmd(command);
+        tokenized_str_l1.push_back(cmd);
+        command = strtok(NULL, ";\n");
+    }
+    
+    return tokenized_str_l1;
+}
+
+// To tokenize the string basis on pipe
+vector<string> tokenize_pipe(string &input) {
+    vector<string> result;
+    string temp = "";
+
+    for (char c : input) {
+        if (c == '|') {
+            if (!temp.empty()) {
+                result.push_back(temp);
+                temp = "";
+            }
+        } else {
+            temp.push_back(c);
+        }
+    }
+
+    if (!temp.empty()) {
+        result.push_back(temp);
+    }
+
+    return result;
 }
 
 //check valid integer or not, if yes then return it
@@ -109,10 +140,10 @@ int main(){
 
     //intializing the handlers
     signal(SIGINT, sigintHandler);
+    signal(SIGCHLD, sigchldHandler);
     signal(SIGTSTP, SIG_IGN);
     signal(SIGTTIN, SIG_IGN);
     signal(SIGTTOU, SIG_IGN);
-
 
     pid_t pskShell_pgid = getpid();
     setpgid(pskShell_pgid, pskShell_pgid);
@@ -133,11 +164,14 @@ int main(){
     }
 
 
+    vector<pid_t> bg_process;
+
     // the repetetive shell
     while(1){
 
         char *inp = readline(buildMyTerminal(init_home_cwd).c_str());
-        if(!inp){//for Ctrl + D
+
+        if(!inp){
             return 0;
         }
 
@@ -146,7 +180,7 @@ int main(){
 
         history = getHistory((home_path_history + "/history.txt").c_str());
         if(!history.empty() && history.front() == ".%."){
-            cout<<"error maintaing the history (read)"<<endl;
+            cout<<"error maintaing the history (read)\n"<<flush;
         }
         else{
             if (!whole_command.empty()) {
@@ -158,191 +192,52 @@ int main(){
                 }
                 int save_status = saveHistoryToFile(history, (home_path_history + "/history.txt").c_str());
                 if(save_status == -1){
-                    cout<<"error maintaing the history (write)"<<endl;
+                    cout<<"error maintaing the history (write)\n"<<flush;
                 }
             }
         }
         add_history(whole_command.c_str());
 
-
         //recieving tokenized string
-        vector<vector<string>> tokenized_str = tokenize(inp);
-        int no_of_commands = tokenized_str.size();
+        vector<string> commands = tokenize_level1(inp);
+        int no_of_commands = commands.size();
         if(no_of_commands == 0)
             continue;
 
         //parsing each command
         for(int i = 0; i<no_of_commands; i++){
 
-            int command_len = tokenized_str[i].size();
-            if(command_len == 0){ //if no command then skip
-                break;
-            }
-
-            //executing for different commands
-            if(tokenized_str[i][0] == "cd"){
-                int res_val = myChangeDir(init_home_cwd, prev_dir, tokenized_str[i], command_len);
-                if(res_val == -1){
+            bool hasPipe = false;
+            for (char c : commands[i]) {
+                if (c == '|') {
+                    hasPipe = true;
                     break;
                 }
-                if(res_val == 0){
-                    continue;
-                }
             }
 
-            //to list the files in current directory
-            else if(tokenized_str[i][0] == "ls"){
-                int ret_val = listFileFolders(tokenized_str[i]);
-                if(ret_val == -1){
-                    cout<<"error executing listing command"<<endl;
+            if(hasPipe){
+                vector<string> pipe_commands = tokenize_pipe(commands[i]);
+                vector<vector<string>> tokenized_str;
+                for(int j = 0; j<pipe_commands.size(); j++){
+                    tokenized_str.push_back(tokenize_space(pipe_commands[j]));
                 }
+                runPipeline(tokenized_str, init_home_cwd, prev_dir, home_path_history, history);
             }
-
-            //echo
-            else if(tokenized_str[i][0] == "echo"){
-
-                string text = "";
-                bool for_file = 0;
-
-                for(int j = 1; j<command_len; j++){
-                    if(j != 1){
-                        text += " ";
-                    }
-                    if(tokenized_str[i][j] == ">"){
-                        for_file = 1;
-                        j++;
-                        string file_name_str = tokenized_str[i][j];
-                        int res_val = outputRedirectTrunc(text, file_name_str);
-                        if(res_val == -1){
-                            break;
-                        }
-                        continue;
-                    }
-                    else if(tokenized_str[i][j] == ">>"){
-                        for_file = 1;
-                        j++;
-                        string file_name_str = tokenized_str[i][j];
-                        int res_val = outputRedirectAppend(text, file_name_str);
-                        if(res_val == -1){
-                            break;
-                        }
-                        continue;
-                    }
-
-                    text += tokenized_str[i][j];
+            else{
+                vector<string> tokenized_str = tokenize_space(commands[i]);
+                int decision = command_decision(tokenized_str, init_home_cwd, prev_dir, home_path_history, history);
+                if(decision == -1){
+                    return 0;
                 }
-                if(!for_file)
-                    cout<<text<<endl;
-            }
-
-            //pwd
-            else if(tokenized_str[i][0] == "pwd"){
-
-                char cwd[PATH_MAX];
-
-                if (!getcwd(cwd, PATH_MAX)) {
-                    perror("could'nt get the current working !");
-                    return -1;
-                }
-
-                string curr_path(cwd);
-                string home_path(init_home_cwd);
-
-                if (curr_path.find(home_path) == 0) {
-                    curr_path.replace(0, home_path.length(), "~");
-                }
-                cout<<curr_path<<endl;
-            }
-
-            //pinfo
-            else if(tokenized_str[i][0] == "pinfo"){
-                if(command_len > 2){
-                    cout<<"uneccessary parameters for pinfo"<<endl;
-                    continue;
-                }
-                programInfo(tokenized_str[i]);
-            }
-
-            //history
-            else if(tokenized_str[i][0] == "history"){
-
-                queue<string> cmd_hist = getHistory((home_path_history + "/history.txt").c_str());
-
-                if(!history.empty() && history.front() == ".%.")
-                    cout<<"error executing the command"<<endl;
-
-                if(command_len > 2){
-                    cout<<"uneccessary parameters"<<endl;
-                }
-                else if(command_len == 1){
-                    printHistory(10, cmd_hist);
-                    continue;
-                }
-                else if(tokenized_str[i][1].size()){
-                    int ret_val = checkValidIntegerAndConvert(tokenized_str[i][1].c_str(), "history command");
-                    if(ret_val == -1){
-                        cout<<"error verifying the value of history"<<endl;
-                    }
-                    else if(ret_val == -2){
-                        cout<<"wrong kind of value is given as parameter for history command"<<endl;
-                    }
-                    else{
-                        if(ret_val <= 0 && ret_val > 20){
-                            cout<<"min history 1 shown, max history 20 shown"<<endl;
-                        }
-                        else
-                            printHistory(ret_val, cmd_hist);
-                    }
-
+                else if(decision == 0){
+                    break;
                 }
                 else{
-                    cout<<"wrong kind of parameter give for history command"<<endl;
+                    continue;
                 }
-
             }
 
-            //to search for file or folder
-            else if(tokenized_str[i][0] == "search"){
-
-                for(int j = 1; j<command_len; j++){
-                    int true_count = 0;
-                    cout<<"for : " + tokenized_str[i][j]<<" ---> ";
-                    int ret_val = searchFileFolder(init_home_cwd, tokenized_str[i][j], &true_count);
-                    if(ret_val == -1){
-                        cout<<"internal error while searching for file or folder"<<endl;
-                        continue;
-                    }
-                    if(true_count == 0){
-                        cout<<"False"<<endl;
-                    }
-                }
-                    
-            }
-
-            else if(tokenized_str[i][0] == "exit"){
-                return 0;
-            }
             
-            else{
-                //use of execvp for non myshell commands
-                bool is_background = false;
-
-                //checkin for background process if 
-                if (!tokenized_str[i].empty() && tokenized_str[i].back() == "&") {
-                    is_background = true;
-                    tokenized_str[i].pop_back();
-                    command_len--;
-                }
-
-                int ret_val = nonMyShellCommands(command_len, tokenized_str[i], is_background);
-                if(ret_val == -1){
-                    cout<<"error while trying to execute you command";
-                }
-                else if(ret_val == 0){
-                    cout<<"some other kind of error with child process occured";
-                }
-
-            }
         }
 
     }

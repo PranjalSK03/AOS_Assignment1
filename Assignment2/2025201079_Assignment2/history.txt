@@ -1,20 +1,20 @@
-./t
-pinfo 9573
-pinfo 9572
-pinfo 9573
-g++ test2.cpp -o t2
-./t2
-pinfo 10682
-./t2
-pinfo 4701
+echo hello j     halkjsd alldfj    flkasjlfdl
 exit
+echo hello
+pinfo
+search hello.txt
+search gitignore
+search hello
+vi
+vi &
 exit
-./t2
-pinfo 5317
-pinfo
-pinfo 5230
-pinfo 5230
-./t2
-pinfo 5903
-pinfo 6027
-pinfo
+hello hi.txt | cat hi
+exit
+cat hello.txt | wc
+make
+cat hello.txt | wc
+exit
+cat hello.txt | wc
+cat hello.txt | head -7 | tail -5
+ls | grep .txt
+vi &

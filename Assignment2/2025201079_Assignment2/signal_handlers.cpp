@@ -7,3 +7,9 @@ void sigintHandler(int signum){
     rl_replace_line("", 0);// to clear the input on new line
     rl_redisplay();
 }
+
+void sigchldHandler(int sig) {
+    int saved_errno = errno;
+    while (waitpid(-1, nullptr, WNOHANG) > 0) {}
+    errno = saved_errno;
+}

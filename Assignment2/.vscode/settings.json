@@ -18,6 +18,7 @@
         "valarray": "cpp",
         "chrono": "cpp",
         "typeindex": "cpp",
-        "typeinfo": "cpp"
+        "typeinfo": "cpp",
+        "ostream": "cpp"
     }
 }

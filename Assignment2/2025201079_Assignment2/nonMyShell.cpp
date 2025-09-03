@@ -19,6 +19,17 @@ int nonMyShellCommands(int command_len, vector<string> &v_str, bool is_bg_proces
             signal(SIGTTIN, SIG_DFL);
             signal(SIGTTOU, SIG_DFL);
         }
+        else{
+            //dumping the content to the null file that discards all the data written to it
+            int devnull_out = openFile("/dev/null", 1, 1, 0);
+            if (devnull_out != -1) {
+                dup2(devnull_out, STDOUT_FILENO);
+                dup2(devnull_out, STDERR_FILENO);
+                closeFile(devnull_out);
+            }
+            signal(SIGTTIN, SIG_DFL);
+            signal(SIGTTOU, SIG_DFL);
+        }
            
         char* argv[command_len + 1];
 
@@ -30,14 +41,14 @@ int nonMyShellCommands(int command_len, vector<string> &v_str, bool is_bg_proces
 
         if (execvp(argv[0], argv) == -1) {
             perror(("Error executing command: " + v_str[0] + "\n").c_str());
-            exit(127); //safe exit child
+            exit(EXIT_FAILURE);
         }
     }
     else {
         //parent process will enter here and wait for child if a foreground process
         if (is_bg_process) {
             //for background
-            cout << "Started background process with pid --> " << pid << endl;
+            cout << "Started background process with pid --> " << pid << endl <<flush;
         }
         else {
             // for foreground
@@ -58,11 +69,11 @@ int nonMyShellCommands(int command_len, vector<string> &v_str, bool is_bg_proces
                 }
             }
             else if (WIFSTOPPED(status)){
-                string err = "Process " +  to_string(pid) + " stopped by signal (Ctrl + Z)" +  to_string(WSTOPSIG(status)) + "\n";
+                string err = "Process " +  to_string(pid) + " stopped by (Ctrl + Z) signal" +  to_string(WSTOPSIG(status)) + "\n";
                 perror(err.c_str());
             }
             else if(WIFSIGNALED(status)){
-                string err =  "Process " + to_string(pid) + " terminated by signal (Ctrl + C)" + to_string(WTERMSIG(status)) + "\n";
+                string err =  "Process " + to_string(pid) + " terminated by (Ctrl + C) signal" + to_string(WTERMSIG(status)) + "\n";
                 perror(err.c_str());
             }
             else{
