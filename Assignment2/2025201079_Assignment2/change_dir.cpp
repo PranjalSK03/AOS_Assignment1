@@ -19,7 +19,7 @@ int myChangeDir(char* home_dir, char* prev_dir, vector<string> &command_paramete
     string target_dir_str;
     
     if(command_len == 1){
-        target_dir_str = home_dir_str;
+        target_dir_str = getenv("HOME");
     }
     else if(command_parameters[1] == ".."){
         target_dir_str = curr_dir_str + "/..";

@@ -2,14 +2,7 @@
 
 int openFile(const char* file_name, bool flag_read, bool flag_write, bool flag_append){
     int file_desc;
-    if(flag_read && flag_write){
-        //open in read and write mode both
-        file_desc = open(file_name, O_RDWR | O_CREAT, 0600);
-        if(file_desc == -1){
-            perror("Error !!! could'nt open the file in read write mode\n");
-        }
-    }
-    else if(flag_read){
+    if(flag_read){
         //open in read only mode
         file_desc = open(file_name, O_RDONLY, 0644);
 
@@ -21,6 +14,7 @@ int openFile(const char* file_name, bool flag_read, bool flag_write, bool flag_a
             }
             else{
                 perror("Error !!! could'nt open the file\n");
+                return -1;
             }
         }
     } 
@@ -29,12 +23,14 @@ int openFile(const char* file_name, bool flag_read, bool flag_write, bool flag_a
         file_desc = open(file_name, O_TRUNC | O_WRONLY | O_CREAT, 0644);
         if(file_desc == -1){
             perror("Error !!! could'nt open file to write \n");
+            return -1;
         }
     }
     else if(flag_write && flag_append){
-        file_desc = open(file_name, O_APPEND | O_WRONLY, 0644);
+        file_desc = open(file_name, O_APPEND | O_WRONLY | O_CREAT, 0644);
         if(file_desc == -1){
             perror("Error !!! could'nt open file to write \n");
+            return -1;
         }
     }
     else{

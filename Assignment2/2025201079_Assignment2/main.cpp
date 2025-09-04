@@ -35,68 +35,7 @@ string buildMyTerminal(char *home_dir){
 
 }
 
-vector<string> tokenize_space(string &l1_tokenization){
 
-    vector<string> tokenized_str;
-
-    int j = 0;
-    while(l1_tokenization[j] == ' ' || l1_tokenization[j] == '\t'){
-        j++;
-    }
-    while(l1_tokenization[j] != '\0'){
-        string s = "";
-        while (l1_tokenization[j] != '\0' && l1_tokenization[j] != ' ' && l1_tokenization[j] != '\t') {
-            s.push_back(l1_tokenization[j]);
-            j++;
-        }
-        if(s.size() > 0){
-            tokenized_str.push_back(s);
-        }
-        while(l1_tokenization[j] == ' ' || l1_tokenization[j] == '\t'){
-            j++;
-        }        
-    }
-    
-    return tokenized_str;
-    
-}
-
-// To Tokenize the string on basis of ; and \n
-vector<string> tokenize_level1(char* input){
-    //separating multiple command
-    char* command = strtok(input, ";\n");
-    vector<string> tokenized_str_l1;
-    while(command){
-        string cmd(command);
-        tokenized_str_l1.push_back(cmd);
-        command = strtok(NULL, ";\n");
-    }
-    
-    return tokenized_str_l1;
-}
-
-// To tokenize the string basis on pipe
-vector<string> tokenize_pipe(string &input) {
-    vector<string> result;
-    string temp = "";
-
-    for (char c : input) {
-        if (c == '|') {
-            if (!temp.empty()) {
-                result.push_back(temp);
-                temp = "";
-            }
-        } else {
-            temp.push_back(c);
-        }
-    }
-
-    if (!temp.empty()) {
-        result.push_back(temp);
-    }
-
-    return result;
-}
 
 //check valid integer or not, if yes then return it
 int checkValidIntegerAndConvert(const char* str, const char* type){

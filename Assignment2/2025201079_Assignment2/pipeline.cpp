@@ -17,12 +17,60 @@ int executeBuiltinWithPipe(vector<string> &cmd, int in_fd, int out_fd, char* ini
         int decision = command_decision(cmd, init_home_cwd, prev_dir, home_path_history, history);
     }
     else{
+        Redirection rinfo = tokenize_redir(cmd);
+        int command_len = cmd.size();
+        if(command_len == 0){ //after redirection parsing checking if no command
+            return 0;
+        }
+
+        // again backing up stdin/stdout if redirection is needed
+        int save_exec_stdin = -1, save_exec_stdout = -1;
+        if (rinfo.input_redir)  save_exec_stdin  = dup(STDIN_FILENO);
+        if (rinfo.output_redir) save_exec_stdout = dup(STDOUT_FILENO);
+
+        // applying redirections
+        if (rinfo.input_redir) {
+            int fd_in = openFile(rinfo.input_file.c_str(), 1, 0, 0);
+            if (fd_in < 0) {
+                perror("input redirection Failed !!!");
+                return 1; 
+            }
+            dup2(fd_in, STDIN_FILENO);
+            closeFile(fd_in);
+        }
+        if (rinfo.output_redir) {
+            int fd_out = -1;
+            if(rinfo.append_redir)
+                fd_out = openFile(rinfo.output_file.c_str(), 0, 1, 1);
+            else
+                fd_out = openFile(rinfo.output_file.c_str(), 0, 1, 0);
+
+            if (fd_out < 0) {
+                perror("input redirection Failed !!!");
+                return 1;
+            }
+            dup2(fd_out, STDOUT_FILENO);
+            closeFile(fd_out);
+        }
+
+        // execvp executes
         vector<char*> argv;
-        for (string &s : cmd) argv.push_back((char*)s.c_str());
+        for (string &s : cmd) 
+            argv.push_back((char*)s.c_str());
         argv.push_back(NULL);
         execvp(argv[0], argv.data());
         perror("execvp failed");
         exit(1);
+
+        // restore stdin/stdout
+        if (save_exec_stdin != -1) {
+            dup2(save_exec_stdin, STDIN_FILENO);
+            close(save_exec_stdin);
+        }
+        if (save_exec_stdout != -1) {
+            dup2(save_exec_stdout, STDOUT_FILENO);
+            close(save_exec_stdout);
+        }
     }
 
     // Restore stdin/stdout

@@ -1,11 +1,46 @@
 #include "headers.h"
 
-
 int command_decision(vector<string> &tokenized_str, char* init_home_cwd, char* prev_dir, string &home_path_history, queue<string> &history){
 
     int command_len = tokenized_str.size();
-    if(command_len == 0){ //if no command
+    if (command_len == 0) return 0;
+
+
+    //redirection application
+    Redirection rinfo = tokenize_redir(tokenized_str);
+    command_len = tokenized_str.size();
+    if(command_len == 0){ //after redirection parsing checking if no command
         return 0;
+    }
+
+    // backup stdin/stdout if redirection is needed
+    int saved_stdin = -1, saved_stdout = -1;
+    if (rinfo.input_redir)  saved_stdin  = dup(STDIN_FILENO);
+    if (rinfo.output_redir) saved_stdout = dup(STDOUT_FILENO);
+
+    // apply redirections
+    if (rinfo.input_redir) {
+        int fd_in = openFile(rinfo.input_file.c_str(), 1, 0, 0);
+        if (fd_in < 0) {
+            perror("input redirection Failed !!!");
+            return 1; 
+        }
+        dup2(fd_in, STDIN_FILENO);
+        closeFile(fd_in);
+    }
+    if (rinfo.output_redir) {
+        int fd_out = -1;
+        if(rinfo.append_redir)
+            fd_out = openFile(rinfo.output_file.c_str(), 0, 1, 1);
+        else
+            fd_out = openFile(rinfo.output_file.c_str(), 0, 1, 0);
+
+        if (fd_out < 0) {
+            perror("input redirection Failed !!!");
+            return 1;
+        }
+        dup2(fd_out, STDOUT_FILENO);
+        closeFile(fd_out);
     }
 
     //exit
@@ -146,6 +181,16 @@ int command_decision(vector<string> &tokenized_str, char* init_home_cwd, char* p
             cout<<"some other kind of error with child process occured\n"<<flush;
         }
 
+    }
+
+    // restore stdin/stdout
+    if (saved_stdin != -1) {
+        dup2(saved_stdin, STDIN_FILENO);
+        close(saved_stdin);
+    }
+    if (saved_stdout != -1) {
+        dup2(saved_stdout, STDOUT_FILENO);
+        close(saved_stdout);
     }
 
     return 1;

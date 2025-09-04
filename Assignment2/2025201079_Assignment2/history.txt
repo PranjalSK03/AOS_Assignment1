@@ -1,20 +1,20 @@
-echo hello j     halkjsd alldfj    flkasjlfdl
-exit
-echo hello
-pinfo
-search hello.txt
-search gitignore
-search hello
-vi
-vi &
-exit
-hello hi.txt | cat hi
-exit
-cat hello.txt | wc
+cat line.txt | wc
+cat lines.txt | wc
+cat lines.txt | head -3 | tail -2
+ls | grep “.txt” > out.txt; cat < in.txt | wc -l > lines.txt
+ls | grep .txt > out.txt; cat < in.txt | wc -l > lines.txt
+history
+history 5
 make
-cat hello.txt | wc
+cd ..
+ls -a
+cd ..
+ls -a
+git add .
+git commit -m "Assg2 all feature implemented"
+ls -a
+git status
+git add .
+git status
+git commit -m "Assg2 all feature implemented"
 exit
-cat hello.txt | wc
-cat hello.txt | head -7 | tail -5
-ls | grep .txt
-vi &
