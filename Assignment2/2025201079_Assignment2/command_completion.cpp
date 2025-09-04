@@ -3,18 +3,21 @@
 // Cache of all available commands
 static vector<string> all_commands;
 
-// Helper: load executables from PATH
+// Helper: load commands from PATH
 void load_system_commands(){
     all_commands.clear();
-    set<string> uniq;
+
+    set<string> uniq_cmds;
 
     char* path_env = getenv("PATH");
-    if (!path_env) return;
+    if(!path_env) 
+        return;
 
     string path_str(path_env);
     size_t start = 0, end;
 
     while((end = path_str.find(':', start)) != string::npos){
+
         string dir = path_str.substr(start, end - start);
         start = end + 1;
 
@@ -29,7 +32,7 @@ void load_system_commands(){
 
             struct stat st;
             if (stat(fullpath.c_str(), &st) == 0 && (st.st_mode & S_IXUSR)) {
-                if (uniq.insert(file).second)
+                if (uniq_cmds.insert(file).second)
                     all_commands.push_back(file);
             }
         }
@@ -66,8 +69,8 @@ char** my_completion(const char* text, int start, int end){
         // First try commands from PATH
         char** matches = rl_completion_matches(text, command_generator);
 
-        // If no command matched, fall back to filenames
-        if (!matches) {
+        // If no command matched then filenames
+        if (matches == NULL) {
             matches = rl_completion_matches(text, rl_filename_completion_function);
         }
         return matches;

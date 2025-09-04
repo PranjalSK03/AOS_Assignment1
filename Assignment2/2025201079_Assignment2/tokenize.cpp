@@ -44,61 +44,98 @@ vector<string> tokenize_level1(char* input){
 vector<string> tokenize_pipe(string &input) {
 
     vector<string> result;
-    string temp = "";
+    string temp_str = "";
 
     for (int i = 0; i<input.size(); i++) {
         if (input[i] == '|') {
-            if (!temp.empty()) {
-                result.push_back(temp);
-                temp = "";
+            if (!temp_str.empty()) {
+                result.push_back(temp_str);
+                temp_str = "";
             }
         } else {
-            temp.push_back(input[i]);
+            temp_str.push_back(input[i]);
         }
     }
 
-    if (!temp.empty()) {
-        result.push_back(temp);
+    if (!temp_str.empty()) {
+        result.push_back(temp_str);
     }
 
     return result;
 }
 
-Redirection tokenize_redir(std::vector<std::string> &tokens) {
-    Redirection rinfo;
-    vector<string> cleaned;
+Redirection tokenize_redir(vector<string> &tokens){
+
+    Redirection redir_info;
+    vector<string> compressed;
     
-    for (size_t i = 0; i < tokens.size(); i++) {
+    for (size_t i = 0; i < tokens.size(); i++){
+
         if (tokens[i] == "<") {
-            if (i + 1 < tokens.size()) {
-                if (rinfo.input_redir) {
-                    perror("Error: multiple input redirections given (<)\n");
+            if(i+1 < tokens.size()){
+                if (redir_info.input_redir){
+                    perror("Error!!!! multiple input redirections given\n");
                 }
-                rinfo.input_redir = true;
-                rinfo.input_file = tokens[i + 1];
+                redir_info.input_redir = 1;
+
+                redir_info.input_file_name = tokens[i+1];
                 i++; //done as to skip filename
-            } else {
-                perror("Error: missing filename after <\n");
+            } 
+            else{
+                perror("Error!!! missing filename after redirection operator\n");
             }
         }
-        else if (tokens[i] == ">" || tokens[i] == ">>") {
-            if (i + 1 < tokens.size()) {
-                if (rinfo.output_redir) {
-                    perror("Error!!!! as multiple output redirections given (not possible)\n");
+
+        else if (tokens[i] == ">") {
+            if(i+1 < tokens.size()){
+                if(redir_info.output_redir){
+                    perror("Error!!!! as multiple output redirections given not possible)\n");
                 }
-                rinfo.output_redir = true;
-                rinfo.append_redir = (tokens[i] == ">>");
-                rinfo.output_file = tokens[i + 1];
-                i++;//done as to skip filename
-            } else {
-                perror("Error: missing filename after > or >>\n");
+
+                redir_info.output_redir = 1;
+                redir_info.append_redir = 0;
+
+                if(tokens[i] == ">>")
+                    redir_info.append_redir = 1;
+                else{
+                    
+                }
+
+                redir_info.output_file_name = tokens[i+1];
+                i++;
+            } 
+            else{
+                perror("Error!!!! no filename given for redirection\n");
+            }
+        }
+        else if(tokens[i] == ">>"){
+            if(i+1 < tokens.size()){
+                if(redir_info.output_redir){
+                    perror("Error!!!! as multiple output redirections given not possible)\n");
+                }
+
+                redir_info.output_redir = 1;
+                redir_info.append_redir = 1;
+
+                if(tokens[i] == ">>")
+                    redir_info.append_redir = 1;
+                else{
+                    
+                }
+
+                redir_info.output_file_name = tokens[i+1];
+                i++;
+            } 
+            else{
+                perror("Error!!!! no filename given for redirection\n");
             }
         }
         else {
-            cleaned.push_back(tokens[i]);
+            compressed.push_back(tokens[i]);
         }
     }
     
-    tokens.swap(cleaned);
-    return rinfo;
+    //changing the tokens to
+    tokens = compressed;
+    return redir_info;
 }

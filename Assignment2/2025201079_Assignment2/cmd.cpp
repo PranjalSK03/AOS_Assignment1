@@ -3,10 +3,10 @@
 int command_decision(vector<string> &tokenized_str, char* init_home_cwd, char* prev_dir, string &home_path_history, queue<string> &history){
 
     int command_len = tokenized_str.size();
-    if (command_len == 0) return 0;
+    if (command_len == 0) 
+        return 0;
 
-
-    //redirection application
+    //redirection chekcking and application
     Redirection rinfo = tokenize_redir(tokenized_str);
     command_len = tokenized_str.size();
     if(command_len == 0){ //after redirection parsing checking if no command
@@ -15,12 +15,14 @@ int command_decision(vector<string> &tokenized_str, char* init_home_cwd, char* p
 
     // backup stdin/stdout if redirection is needed
     int saved_stdin = -1, saved_stdout = -1;
-    if (rinfo.input_redir)  saved_stdin  = dup(STDIN_FILENO);
-    if (rinfo.output_redir) saved_stdout = dup(STDOUT_FILENO);
+    if (rinfo.input_redir)  
+        saved_stdin = dup(STDIN_FILENO);
+    if (rinfo.output_redir) 
+        saved_stdout = dup(STDOUT_FILENO);
 
     // apply redirections
     if (rinfo.input_redir) {
-        int fd_in = openFile(rinfo.input_file.c_str(), 1, 0, 0);
+        int fd_in = openFile(rinfo.input_file_name.c_str(), 1, 0, 0);
         if (fd_in < 0) {
             perror("input redirection Failed !!!");
             return 1; 
@@ -31,12 +33,12 @@ int command_decision(vector<string> &tokenized_str, char* init_home_cwd, char* p
     if (rinfo.output_redir) {
         int fd_out = -1;
         if(rinfo.append_redir)
-            fd_out = openFile(rinfo.output_file.c_str(), 0, 1, 1);
+            fd_out = openFile(rinfo.output_file_name.c_str(), 0, 1, 1);
         else
-            fd_out = openFile(rinfo.output_file.c_str(), 0, 1, 0);
+            fd_out = openFile(rinfo.output_file_name.c_str(), 0, 1, 0);
 
         if (fd_out < 0) {
-            perror("input redirection Failed !!!");
+            perror("output redirection Failed !!!");
             return 1;
         }
         dup2(fd_out, STDOUT_FILENO);
@@ -45,6 +47,15 @@ int command_decision(vector<string> &tokenized_str, char* init_home_cwd, char* p
 
     //exit
     if(tokenized_str[0] == "exit"){
+        // restore stdin/stdout
+        if (saved_stdin != -1) {
+            dup2(saved_stdin, STDIN_FILENO);
+            closeFile(saved_stdin);
+        }
+        if (saved_stdout != -1) {
+            dup2(saved_stdout, STDOUT_FILENO);
+            closeFile(saved_stdout);
+        }
         return -1;
     }
 
@@ -52,9 +63,28 @@ int command_decision(vector<string> &tokenized_str, char* init_home_cwd, char* p
     else if(tokenized_str[0] == "cd"){
         int res_val = myChangeDir(init_home_cwd, prev_dir, tokenized_str, command_len);
         if(res_val == -1){
+
+            if (saved_stdin != -1) {
+                dup2(saved_stdin, STDIN_FILENO);
+                closeFile(saved_stdin);
+            }
+            if (saved_stdout != -1) {
+                dup2(saved_stdout, STDOUT_FILENO);
+                closeFile(saved_stdout);
+            }
             return 0;
         }
         if(res_val == 0){
+
+            // restore stdin/stdout
+            if (saved_stdin != -1) {
+                dup2(saved_stdin, STDIN_FILENO);
+                closeFile(saved_stdin);
+            }
+            if (saved_stdout != -1) {
+                dup2(saved_stdout, STDOUT_FILENO);
+                closeFile(saved_stdout);
+            }
             return 1;
         }
     }
@@ -84,6 +114,15 @@ int command_decision(vector<string> &tokenized_str, char* init_home_cwd, char* p
 
         if (!getcwd(cwd, PATH_MAX)) {
             perror("could'nt get the current working !");
+            // restore stdin and stdout
+            if (saved_stdin != -1) {
+                dup2(saved_stdin, STDIN_FILENO);
+                closeFile(saved_stdin);
+            }
+            if (saved_stdout != -1) {
+                dup2(saved_stdout, STDOUT_FILENO);
+                closeFile(saved_stdout);
+            }
             return 1;
         }
 
@@ -100,6 +139,15 @@ int command_decision(vector<string> &tokenized_str, char* init_home_cwd, char* p
     else if(tokenized_str[0] == "pinfo"){
         if(command_len > 2){
             cout<<"uneccessary parameters for pinfo\n"<<flush;
+            // restore stdin/stdout
+            if (saved_stdin != -1) {
+                dup2(saved_stdin, STDIN_FILENO);
+                closeFile(saved_stdin);
+            }
+            if (saved_stdout != -1) {
+                dup2(saved_stdout, STDOUT_FILENO);
+                closeFile(saved_stdout);
+            }
             return 1;
         }
         programInfo(tokenized_str);
@@ -118,6 +166,15 @@ int command_decision(vector<string> &tokenized_str, char* init_home_cwd, char* p
         }
         else if(command_len == 1){
             printHistory(10, cmd_hist);
+            // restore stdina and stdout
+            if (saved_stdin != -1) {
+                dup2(saved_stdin, STDIN_FILENO);
+                closeFile(saved_stdin);
+            }
+            if (saved_stdout != -1) {
+                dup2(saved_stdout, STDOUT_FILENO);
+                closeFile(saved_stdout);
+            }
             return 1;
         }
         else if(tokenized_str[1].size()){
@@ -186,11 +243,11 @@ int command_decision(vector<string> &tokenized_str, char* init_home_cwd, char* p
     // restore stdin/stdout
     if (saved_stdin != -1) {
         dup2(saved_stdin, STDIN_FILENO);
-        close(saved_stdin);
+        closeFile(saved_stdin);
     }
     if (saved_stdout != -1) {
         dup2(saved_stdout, STDOUT_FILENO);
-        close(saved_stdout);
+        closeFile(saved_stdout);
     }
 
     return 1;

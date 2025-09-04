@@ -22,15 +22,24 @@
 
 using namespace std;
 
+//to store the redirection details
 struct Redirection {
-    bool input_redir = false;
-    bool output_redir = false;
-    bool append_redir = false;
-    std::string input_file;
-    std::string output_file;
+    bool input_redir;
+    bool output_redir;
+    bool append_redir;
+    string input_file_name;
+    string output_file_name;
+
+    Redirection(){
+        input_redir = 0;
+        output_redir = 0;
+        append_redir = 0;
+        input_file_name = "";
+        output_file_name = "";
+    }
 };
 
-//signal handler
+//signal handlers
 void sigintHandler(int signum);
 void sigchldHandler(int sig);
 

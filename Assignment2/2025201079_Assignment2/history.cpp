@@ -8,6 +8,12 @@ queue<string> getHistory(const char *history_file_path){
 
     int fd = openFile(history_file_path, 1, 0, 0);
     if(fd == -1){
+        int x = openFile(history_file_path, 0, 1, 0);
+        closeFile(x);
+        fd =  openFile(history_file_path, 1, 0, 0);
+    }
+        
+    if(fd == -1){
         cout<<"failed to load history text file to read\n";
         history.push(".%.");
         return history;

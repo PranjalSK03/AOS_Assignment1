@@ -18,25 +18,22 @@ int myChangeDir(char* home_dir, char* prev_dir, vector<string> &command_paramete
     string prev_dir_str(prev_dir);
     string target_dir_str;
     
-    if(command_len == 1){
-        target_dir_str = getenv("HOME");
-    }
-    else if(command_parameters[1] == ".."){
-        target_dir_str = curr_dir_str + "/..";
-    }
-    else if(command_parameters[1] == "~"){
+    if(command_len == 1 || command_parameters[1] == "~"){
         target_dir_str = getenv("HOME");
     }
     else if(command_parameters[1] == "."){
         target_dir_str = curr_dir_str + "/.";
     }
+    else if(command_parameters[1] == ".."){
+        target_dir_str = curr_dir_str + "/..";
+    }
     else if(command_parameters[1] == "-"){
         if (prev_dir_str.length() == 0) {
-            perror("cd: OLDPWD not set\n");
+            perror("for there is no previous directory to move to\n");
             return -1;
         }
         target_dir_str = prev_dir_str;
-        cout << prev_dir_str << "\n"; 
+        cout<<prev_dir_str<<"\n"; 
     }
     else{
         target_dir_str = command_parameters[1];
@@ -46,8 +43,8 @@ int myChangeDir(char* home_dir, char* prev_dir, vector<string> &command_paramete
         perror("directory path given not correct");
         return -1;
     }
-
-    strcpy(prev_dir, cwd);
+    else//saveing previous directory
+        strcpy(prev_dir, cwd);
 
     return 1;
 }

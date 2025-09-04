@@ -57,29 +57,24 @@ void printPermissions(mode_t mode){
         cout << "-";
 }
 
-// --- put near the top of the file (or in a utils .cpp/.h) ---
-string expandHome(string &path){
-    if (path.empty() || path[0] != '~') return path;
+string expandHome(string &path) {
+    if (path.empty() || path[0] != '~') 
+        return path;
 
-    // case 1: "~" or "~/something"  -> current user's $HOME
-    if (path.size() == 1 || path[1] == '/') {
-        const char *home = getenv("HOME");
-        if (!home) {
-            struct passwd *pw = getpwuid(getuid());
-            if (pw) home = pw->pw_dir;
-        }
-        if (!home) return path; // fallback: leave unchanged
-        return string(home) + path.substr(1);
+    // "~" or "~/...."
+    char *home = getenv("HOME");
+    if (!home) {
+        struct passwd *pw = getpwuid(getuid());
+        if (pw)
+            home = pw->pw_dir;
+        else
+            return path;   // fallback
     }
 
-    // case 2: "~user" or "~user/dir"
-    size_t slash = path.find('/');
-    string user = (slash == string::npos) ? path.substr(1) : path.substr(1, slash - 1);
-    struct passwd *pw = getpwnam(user.c_str());
-    if (!pw) 
-        return path;
-    string rest = (slash == string::npos) ? "" : path.substr(slash);
-    return string(pw->pw_dir) + rest;
+    // replace '~' with $HOME and append rest path
+    //getting rest path
+    string rest_path(path.begin() + 1, path.end());
+    return string(home) + rest_path;
 }
 
 
@@ -97,7 +92,7 @@ int listFileFolders(vector<string> &command) {
         else if (command[i] == "-l") {
             long_version = true;
         }
-        else if (command[i] == "-al" || command[i] == "-la") {
+        else if(command[i] == "-al" || command[i] == "-la"){
             show_all = true;
             long_version = true;
         }
@@ -106,73 +101,90 @@ int listFileFolders(vector<string> &command) {
         }
     }
 
-    if (dirs.empty()) {
-        dirs.push_back(".");  // default
+    if (dirs.size() == 0) {
+        dirs.push_back(".");  // default is the directory itself
     }
 
     // Process each directory
-    for (size_t d = 0; d < dirs.size(); d++) {
-        string arg = dirs[d];
+    int n = dirs.size();
+    for (size_t i = 0; i < n; i++) {
+        string arg = dirs[i];
         string dir_path = expandHome(arg);
         
         DIR *dir = opendir(dir_path.c_str());
         if (!dir) {
-            perror(("ls: cannot access " + dir_path).c_str());
+            perror(("ls failed to access " + dir_path).c_str());
             continue;
         }
-
+        
+        struct dirent *dir_entry;
         vector<string> files;
-        struct dirent *entry;
-        while ((entry = readdir(dir)) != NULL) {
-            string name = entry->d_name;
-            if (!show_all && name[0] == '.')
+
+        while ((dir_entry = readdir(dir)) != NULL) {
+            string file_name(dir_entry->d_name);
+            if (!show_all && file_name[0] == '.')
                 continue;
-            files.push_back(name);
+            files.push_back(file_name);
         }
         closedir(dir);
 
+        //sort file names
         sort(files.begin(), files.end());
 
-        // Print directory name if multiple dirs
-        if (dirs.size() > 1) {
+        // if multiple dirs then show the name of directories
+        if (dirs.size() > 1){
+            if(dir_path == ".")
+                dir_path = "curr directory";
+            if(dir_path == "..")
+                dir_path = "parent directory";
+
             cout << dir_path << ":" << endl;
+
+            if(dir_path == "curr directory")
+                dir_path = ".";
+            if(dir_path == "parent directory")
+                dir_path = "..";
         }
 
         for (size_t i = 0; i < files.size(); i++) {
-            if (long_version) {
+            if (long_version){
+
                 string full_path = dir_path + "/" + files[i];
                 struct stat st;
                 if (stat(full_path.c_str(), &st) == -1) {
-                    perror(("ls: cannot stat " + files[i]).c_str());
+                    perror(("can't get stat for ls for ---> " + files[i]).c_str());
                     continue;
                 }
 
+                //printing the permissions
                 printPermissions(st.st_mode);
                 cout << " " << setw(3) << st.st_nlink << " ";
 
-                // user/group
-                struct passwd *pw = getpwuid(st.st_uid);
-                struct group *gr = getgrgid(st.st_gid);
-                cout << (pw ? pw->pw_name : to_string(st.st_uid)) << " ";
-                cout << (gr ? gr->gr_name : to_string(st.st_gid)) << " ";
+                // user and group printing
+                struct passwd *user= getpwuid(st.st_uid);
+                struct group *group = getgrgid(st.st_gid);
+                cout << (user ? user->pw_name : to_string(st.st_uid)) << " ";
+                cout << (group ? group->gr_name : to_string(st.st_gid)) << " ";
 
                 // size
-                cout << setw(8) << st.st_size << " ";
+                cout<<setw(8)<< st.st_size<<" ";
 
                 char timebuf[100];
                 strftime(timebuf, sizeof(timebuf), "%b %d %H:%M", localtime(&st.st_mtime));
+                //time of change
                 cout << timebuf << " ";
 
-                cout << files[i] << endl;
+                cout<<files[i]<<endl;
             } 
-            else {
-                cout << files[i] << endl;
+            else{
+                cout<<files[i]<<endl;
             }
         }
-        cout << endl;
+        cout <<endl;
 
-        if(d < dirs.size() - 1){
-            cout << endl;  // blank line between dir listings
+        if(i < n - 1){ //leaving the last directory for endl
+            cout<<"-------------------------------------------------------------------------------------" ; 
+            cout<<endl;
         }
     }
     return 1;

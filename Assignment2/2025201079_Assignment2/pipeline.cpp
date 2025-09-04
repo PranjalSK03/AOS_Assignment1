@@ -30,7 +30,7 @@ int executeBuiltinWithPipe(vector<string> &cmd, int in_fd, int out_fd, char* ini
 
         // applying redirections
         if (rinfo.input_redir) {
-            int fd_in = openFile(rinfo.input_file.c_str(), 1, 0, 0);
+            int fd_in = openFile(rinfo.input_file_name.c_str(), 1, 0, 0);
             if (fd_in < 0) {
                 perror("input redirection Failed !!!");
                 return 1; 
@@ -41,9 +41,9 @@ int executeBuiltinWithPipe(vector<string> &cmd, int in_fd, int out_fd, char* ini
         if (rinfo.output_redir) {
             int fd_out = -1;
             if(rinfo.append_redir)
-                fd_out = openFile(rinfo.output_file.c_str(), 0, 1, 1);
+                fd_out = openFile(rinfo.output_file_name.c_str(), 0, 1, 1);
             else
-                fd_out = openFile(rinfo.output_file.c_str(), 0, 1, 0);
+                fd_out = openFile(rinfo.output_file_name.c_str(), 0, 1, 0);
 
             if (fd_out < 0) {
                 perror("input redirection Failed !!!");
@@ -55,7 +55,7 @@ int executeBuiltinWithPipe(vector<string> &cmd, int in_fd, int out_fd, char* ini
 
         // execvp executes
         vector<char*> argv;
-        for (string &s : cmd) 
+        for(string &s : cmd) 
             argv.push_back((char*)s.c_str());
         argv.push_back(NULL);
         execvp(argv[0], argv.data());
@@ -102,12 +102,14 @@ int runPipeline(vector<vector<string>> &commands, char* init_home_cwd, char* pre
 
             // close unused pipes
             for (int j = 0; j < n-1; j++) {
-                if (j != i-1) close(pipes[j][0]);
-                if (j != i) close(pipes[j][1]);
+                if (j != i-1) 
+                    close(pipes[j][0]);
+                if (j != i) 
+                    close(pipes[j][1]);
             }
 
             executeBuiltinWithPipe(commands[i], in_fd, out_fd, init_home_cwd, prev_dir, home_path_history, history);
-            exit(0);
+            exit(0);//exit child process correctly
         }
     }
 

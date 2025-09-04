@@ -32,8 +32,11 @@ void programInfo(const vector<string> &command){
 
     if (command.size() == 1) {
         pid = getpid();
-    } else {
-        pid = stoi(command[1]);
+    } 
+    else{
+        pid = checkValidIntegerAndConvert(command[1].c_str(), "program id");
+        if(pid == -1)
+            return;
     }
 
     cout << "pid -- " << pid << "\n";
@@ -42,7 +45,7 @@ void programInfo(const vector<string> &command){
     string prog_status_path = "/proc/" + to_string(pid) + "/stat";
     string status = convertFileContentToString(prog_status_path);
 
-    if (!status.empty()) {
+    if(!status.empty()){
         stringstream ss(status); //tokenizing the data recived 
 
         int pidNum;
@@ -68,6 +71,7 @@ void programInfo(const vector<string> &command){
     // 2. /proc/<pid>/statm → memory usage
     string prog_mem_stat_path = "/proc/" + to_string(pid) + "/statm";
     string mem_status = convertFileContentToString(prog_mem_stat_path);
+    
     if (!mem_status.empty()) {
         stringstream ss(mem_status);
         unsigned long size;
@@ -76,17 +80,18 @@ void programInfo(const vector<string> &command){
         cout << "memory -- " << size*page_size << " bytes\n";
     }
     else{
-        cout<<"could'nt get program memory status"<<endl;
+        cout<<"could'nt get program memory status using pinfo"<<endl;
     }
 
     // 3. /proc/<pid>/exe → executable path
     string prog_exe_path = "/proc/" + to_string(pid) + "/exe";
     char exe_buffer[PATH_MAX];
+
     ssize_t len = readlink(prog_exe_path.c_str(), exe_buffer, sizeof(exe_buffer) - 1);
     if (len != -1) {
         exe_buffer[len] = '\0';
         cout << "Executable Path -- " << exe_buffer << "\n";
     } else {
-        perror(("pinfo: cannot read exe for pid " + to_string(pid)).c_str());
+        perror(("exe file can't be read using pinfo for --- " + to_string(pid)).c_str());
     }
 }
