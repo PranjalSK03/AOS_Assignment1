@@ -10,6 +10,10 @@ extern int tracker_fd;
 extern vector<int> active_clients;
 extern mutex clients_mutex;
 
+//for peer tracker
+extern int peer_tracker_fd;// socket for syncing with the other tracker
+extern bool is_primary_tracker; 
+
 
 //to pass thread arguments
 struct ThreadArgs {
