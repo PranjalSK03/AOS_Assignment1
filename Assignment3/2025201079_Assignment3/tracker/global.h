@@ -4,15 +4,13 @@
 #include "../headers.h"
 
 
-//tracker needed details
+//tracker needed details for peer tracker
 extern bool tracker_running;
-extern int tracker_fd;
+extern int tracker_fd;  // socket for clients
+extern int peer_fd_out; // outgoing socket to peer
+extern int peer_listen_fd; // incoming socket from peer
 extern vector<int> active_clients;
 extern mutex clients_mutex;
-
-//for peer tracker
-extern int peer_tracker_fd;// socket for syncing with the other tracker
-extern bool is_primary_tracker; 
 
 
 //to pass thread arguments

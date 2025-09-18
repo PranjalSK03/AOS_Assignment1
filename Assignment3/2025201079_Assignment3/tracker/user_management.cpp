@@ -52,12 +52,12 @@ void viewUserAuthTable(){
 }
 
 bool logout(string &user_name){
-    lock_guard<mutex> lock(login_mutex);
+    lock_guard<mutex> lock1(login_mutex);
     if(logged_in_users.find(user_name) == logged_in_users.end())
         return 0;
 
     //wherever this user is a owner leaverGroup
-    lock_guard<mutex> lock(group_mutex);
+    lock_guard<mutex> lock2(group_mutex);
     for(int i = 0; i<group_list.size(); i++){
         if(group_list[i].owner == user_name){
             string group_id = group_list[i].group_id;

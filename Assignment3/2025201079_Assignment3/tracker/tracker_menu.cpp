@@ -36,11 +36,11 @@ string menuHandler(vector<string> &command, string &username){
             return "too few parameters for command : create_group";
 
         if(createGroup(command[1], username)){
-            if (peer_tracker_fd != -1) {
+            if (peer_fd_out != -1) {
                 string msg = "SYNC " + command[0] + " " + command[1] + " " + username;
-                if (write(peer_tracker_fd, msg.c_str(), msg.size()) == -1) {
-                    close(peer_tracker_fd);
-                    peer_tracker_fd = -1;
+                if (write(peer_fd_out, msg.c_str(), msg.size()) == -1) {
+                    close(peer_fd_out);
+                    peer_fd_out = -1;
                 }
             }
             return "Group created successfully";
@@ -57,11 +57,11 @@ string menuHandler(vector<string> &command, string &username){
             return "too few parameters for command : join_group";
 
         if(joinGroup(command[1], username)){
-            if (peer_tracker_fd != -1) {
+            if (peer_fd_out != -1) {
                 string msg = "SYNC " + command[0] + " " + command[1] + " " + username;
-                if (write(peer_tracker_fd, msg.c_str(), msg.size()) == -1) {
-                    close(peer_tracker_fd);
-                    peer_tracker_fd = -1;
+                if (write(peer_fd_out, msg.c_str(), msg.size()) == -1) {
+                    close(peer_fd_out);
+                    peer_fd_out = -1;
                 }
             }
             return "Join request successfully queued";
@@ -78,11 +78,11 @@ string menuHandler(vector<string> &command, string &username){
 
         int res = leaveGroup(command[1], username);
         if(res == 1){
-            if (peer_tracker_fd != -1) {
+            if (peer_fd_out != -1) {
                 string msg = "SYNC " + command[0] + " " + command[1] + " " + username;
-                if (write(peer_tracker_fd, msg.c_str(), msg.size()) == -1) {
-                    close(peer_tracker_fd);
-                    peer_tracker_fd = -1;
+                if (write(peer_fd_out, msg.c_str(), msg.size()) == -1) {
+                    close(peer_fd_out);
+                    peer_fd_out = -1;
                 }
             }
             return "left group successfully";
@@ -121,11 +121,11 @@ string menuHandler(vector<string> &command, string &username){
 
         int res = acceptRequest(command[1], command[2], username);
         if(res == 1){
-            if (peer_tracker_fd != -1) {
+            if (peer_fd_out != -1) {
                 string msg = "SYNC " + command[0] + " " + command[1] + " " + command[2] + " " + username;
-                if (write(peer_tracker_fd, msg.c_str(), msg.size()) == -1) {
-                    close(peer_tracker_fd);
-                    peer_tracker_fd = -1;
+                if (write(peer_fd_out, msg.c_str(), msg.size()) == -1) {
+                    close(peer_fd_out);
+                    peer_fd_out = -1;
                 }
             }
             return "accepted the user : " + command[2];
@@ -149,11 +149,11 @@ string menuHandler(vector<string> &command, string &username){
             return "too few parameters for command : logout";
         
         if(logout(username)){
-            if (peer_tracker_fd != -1) {
+            if (peer_fd_out != -1) {
                 string msg = "SYNC " + command[0] + " " + username;
-                if (write(peer_tracker_fd, msg.c_str(), msg.size()) == -1) {
-                    close(peer_tracker_fd);
-                    peer_tracker_fd = -1;
+                if (write(peer_fd_out, msg.c_str(), msg.size()) == -1) {
+                    close(peer_fd_out);
+                    peer_fd_out = -1;
                 }
             }
             return "logout successfully";

@@ -1,41 +1,42 @@
 #include "../headers.h"
 #include "global.h"
 
-// variable needed intalized
+// variable needed initialized
 bool tracker_running = true;
-int tracker_fd = -1;//to store socket fd of tracker
+int tracker_fd = -1;                 // socket for clients & peers
+int peer_fd_out = -1;                // outgoing socket to peer
 vector<int> active_clients;
 mutex clients_mutex;
-
-int peer_tracker_fd = -1;// socket for syncing with the other tracker
-bool is_primary_tracker = false; 
 
 //++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
 //in tracker_utility.cpp
 int checkValidIntegerAndConvert(const char* str, const char* type);
 vector<string> tokenize(string& str);
 
-//in user_mangagment
+//in user_mangagment.cpp
 bool createUser(string &user_name, string &password);
 int authUser(string &user_name, string &password, string ip, int port);
 bool logout(string &user_name);
 
-//in group_management
+//in group_management.cpp
 bool createGroup(string &grp_id, string &user_name);
 bool joinGroup(string &grp_id, string &user_name);
 int leaveGroup(string &grp_id, string &user_name);
 int acceptRequest(string &grp_id, string &to_accept_user_name, string &owner_user_name);
 
+//in tracker_sync.cpp
+void* peerMonitor(void* arg);
+void handleSync(vector<string> &tokens);
+void* peerHandler(void* arg);
+
 //menu program in tracker_menu.cpp
 string menuHandler(vector<string> &command, string &username);
 
-
 //+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
 void shutdownTracker(){
-    if (!tracker_running) return; // prevent double shutdown
+    if (!tracker_running) return;
 
     tracker_running = false;
-
     cout << "Shutting down tracker gracefully...\n";
 
     // close listening socket
@@ -49,101 +50,80 @@ void shutdownTracker(){
     {
         lock_guard<mutex> lock(clients_mutex);
         for(int fd : active_clients){
-            string msg = "Tracker has shutdown ..... \n";
+            string msg = "SHUTDOWN";
             write(fd, msg.c_str(), msg.size());
             close(fd);
         }
         active_clients.clear();
     }
 
+    // close outgoing peer socket
+    if(peer_fd_out != -1){
+        close(peer_fd_out);
+        peer_fd_out = -1;
+    }
 }
 
 //+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-
 // handle "quit" command from console
 void* trackerConsole(void* arg) {
-    while (true) {
+    while(true) {
         string cmd;
-        if (!getline(cin, cmd)) continue;
+        if(!getline(cin, cmd)) 
+            continue;
 
         if (cmd == "quit") {
             shutdownTracker();
-            break; // exit thread
+            break;
         }
     }
-    return nullptr;
-}
-
-//+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-// Thread to handle updates coming from the peer tracker
-void* peerSyncHandler(void* arg) {
-    char buffer[2048];
-    while (tracker_running && peer_tracker_fd != -1) {
-        memset(buffer, 0, sizeof(buffer));
-        int n = read(peer_tracker_fd, buffer, sizeof(buffer) - 1);
-        if (n <= 0) break;
-
-        buffer[n] = '\0';
-        string msg(buffer);
-        vector<string> tokens = tokenize(msg);
-
-        //replicating the commands
-        if(tokens[0] == "SYNC" && tokens[1] == "create_user") {
-            string user = tokens[2];
-            string pass = tokens[3];
-            createUser(user, pass);
-        }
-        else if(tokens[0] == "SYNC" && tokens[1] == "logout"){
-            string user = tokens[2];
-            logout(user);
-        }
-        else if(tokens[0] == "SYNC" && tokens[1] == "create_group"){
-            string gid = tokens[2];
-            string owner = tokens[3];
-            createGroup(gid, owner); // reuse your existing function
-        }
-        else if(tokens[0] == "SYNC" && tokens[1] == "join_group"){
-            string gid = tokens[2];
-            string user = tokens[3];
-            joinGroup(gid, user);
-        }
-        else if(tokens[0] == "SYNC" && tokens[1] == "leave_group"){
-            string gid = tokens[2];
-            string user = tokens[3];
-            leaveGroup(gid, user);
-        }
-        else if(tokens[0] == "SYNC" && tokens[1] == "accept_request"){
-            string gid = tokens[2];
-            string to_accept_user = tokens[3];
-            string owner_user = tokens[4];
-            acceptRequest(gid, to_accept_user, owner_user);
-        }
-        // add SYNC_LOGIN, SYNC_JOIN_GROUP, etc.
-    }
-
     return NULL;
 }
 
 //+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-
-//to handle each a client thread
-void* clientHandler(void* arg) {
-    
+// Updated clientHandler to handle both peers & clients
+void* clientHandler(void* arg){
     ThreadArgs* args = (ThreadArgs*)arg;
 
-    //storing the active client sock fd
-    {
+    // read first handshake message to determine if client or peer
+    char buffer[2048];
+    memset(buffer, 0, sizeof(buffer));
+    int units_read = read(args->client_fd, buffer, sizeof(buffer)-1);
+    if(units_read <= 0){
+        close(args->client_fd);
+        delete args;
+        return NULL;
+    }
+    buffer[units_read] = '\0';
+    string handshake(buffer);
+
+    bool is_peer = false;
+    if(handshake == "HELLO_PEER"){
+        is_peer = true;
+        peer_fd_out = args->client_fd; // store outgoing peer socket
+        cout << "Peer tracker connected (incoming/outgoing)\n";
+        pthread_t tid;
+        int* fd_ptr = new int(peer_fd_out);
+        pthread_create(&tid, NULL, peerHandler, (void*)fd_ptr);
+        pthread_detach(tid);
+        delete args; 
+        return NULL;
+    } 
+    else if(handshake == "HELLO_CLIENT"){
+        // normal clients
         lock_guard<mutex> lock(clients_mutex);
         active_clients.push_back(args->client_fd);
+    } 
+    else{
+        close(args->client_fd);
+        delete args;
+        return NULL;
     }
 
-    char buffer[2048];
-    string user_name;// to store the user name after login
-
+    string user_name;
     bool login_loop = true;
 
     while(login_loop){
-
         memset(buffer, 0, sizeof(buffer));
         int units_read = read(args->client_fd, buffer, sizeof(buffer)-1);
         if (units_read <= 0) {
@@ -156,8 +136,12 @@ void* clientHandler(void* arg) {
         string command(buffer);
         vector<string> tokenized_command = tokenize(command);
 
-        string reply;
+        if (!tokenized_command.empty() && tokenized_command[0] == "SYNC") {
+            handleSync(tokenized_command);
+            continue;
+        }
 
+        string reply;
         if(tokenized_command[0] == "create_user"){
             if(tokenized_command.size() > 3)
                 reply = "too many parameters for command : create_user";
@@ -165,21 +149,14 @@ void* clientHandler(void* arg) {
                 reply = "too few parameters for command : create_user";
             else if(createUser(tokenized_command[1], tokenized_command[2])){
                 reply = "User created successfully";
-
-                //as user created tell the peer tracker
-                if (peer_tracker_fd != -1) {
+                if (peer_fd_out != -1) {
                     string msg = "SYNC " + tokenized_command[0] + " " + tokenized_command[1] + " " + tokenized_command[2];
-                    if (write(peer_tracker_fd, msg.c_str(), msg.size()) == -1) {
-                        close(peer_tracker_fd);
-                        peer_tracker_fd = -1;
-                    }
+                    write(peer_fd_out, msg.c_str(), msg.size());
                 }
             }
             else
                 reply = "User Already exists";
-            
         }
-
         else if(tokenized_command[0] == "login"){
             if(tokenized_command.size() > 3)
                 reply = "too many parameters for command : create_user";
@@ -192,32 +169,28 @@ void* clientHandler(void* arg) {
                     reply = "login successful";
                     login_loop = false;
                 }
-                else if(rep_type == -2){
+                else if(rep_type == -2)
                     reply = "such user already logged in can't log in again";
-                }
                 else if(rep_type == 0)
                     reply = "login failed : incorrect credentials";
                 else
                     reply = "you entry for logging in doesn't exists (create username and password)";
             }
         }
-
         else{
             reply = "command invalid !!! You are not logged in (Log in first)";
         }
-        
+
         int unit_written = write(args->client_fd, reply.c_str(), reply.size());
         if(unit_written == -1){
             perror("failed to send the reply to the user");
         }
-
     }
 
-    while (true){
-
+    while(true){
         memset(buffer, 0, sizeof(buffer));
         int units_read = read(args->client_fd, buffer, sizeof(buffer)-1);
-        if (units_read <= 0) {
+        if(units_read <= 0){
             cout << "Client " << args->client_ip << ":"<< args->client_port <<" disconnected\n";
             close(args->client_fd);
             return NULL;
@@ -227,16 +200,18 @@ void* clientHandler(void* arg) {
         string command(buffer);
         vector<string> tokenized_command = tokenize(command);
 
+        if (!tokenized_command.empty() && tokenized_command[0] == "SYNC") {
+            handleSync(tokenized_command);
+            continue;
+        }
+
         string reply = menuHandler(tokenized_command, user_name);
-        
         int unit_written = write(args->client_fd, reply.c_str(), reply.size());
         if(unit_written == -1){
             perror("failed to send the reply to the user");
         }
     }
 
-    //clean exit
-    //deletingg the active client sock fd
     {
         lock_guard<mutex> lock(clients_mutex);
         active_clients.erase(
@@ -249,17 +224,13 @@ void* clientHandler(void* arg) {
     delete args;
     return NULL;
 }
- 
+
 // =============================================================================================================
-//MAIN BEGINS HERE
+// MAIN
 int main(int argc, char* argv[]){
 
-    if(argc > 3){
-        cout<<"excess parameters passed to run tracker : format -> ./tracker <file with socket to listen> <line_no>"<<endl;
-        return 1;
-    }
-    if(argc < 3){
-        cout<<"too less parameters passed to run tracker : format -> ./tracker <file with socket to listen> <line_no>"<<endl;
+    if(argc != 3){
+        cout<<"Usage: ./tracker <tracker_info_file> <line_no>\n";
         return 1;
     }
 
@@ -267,131 +238,107 @@ int main(int argc, char* argv[]){
 
     ifstream tracker_info_file(argv[1]);
     if(!tracker_info_file) {
-        perror("Error: could not open tracker info file to read\n");
+        perror("Error: could not open tracker info file\n");
         return 1;
     }
 
     int entry_no = checkValidIntegerAndConvert(argv[2], "line no. in file for (ip + port) to listen from");
 
-    string ip1, ip2;
-    int port1, port2;
-    tracker_info_file >> ip1 >> port1;
-    tracker_info_file >> ip2 >> port2;
-    tracker_info_file.close();
+    string my_ip;
+    int my_port = 0;
+    string file_ip;
+    int file_port;
+    int current_line = 0;
 
-    // deciding if the if primary or secondary tracker
-    if(entry_no == 1)
-        is_primary_tracker = true;
-
-    string ip = (entry_no == 1 ? ip1 : ip2);
-    int port_no = (entry_no == 1 ? port1 : port2);
-
-    for (int i = 0; i < entry_no; i++) {
-        if (!(tracker_info_file >> ip >> port_no)) {
-            perror("Could not read entry from file\n");
-            return 1;
+    vector<pair<string,int>> all_trackers;
+    while(tracker_info_file >> file_ip >> file_port){
+        current_line++;
+        all_trackers.push_back({file_ip, file_port});
+        if(current_line == entry_no){
+            my_ip = file_ip;
+            my_port = file_port;
         }
     }
-
     tracker_info_file.close();
 
-    cout<<"Tracker will listen on ---> "<<ip<<" : "<<port_no<<endl;
-
-
-    //socket creation starts to listen to client ---------------------------------------------------------------------
-
-    tracker_fd = socket(AF_INET, SOCK_STREAM, 0);//create and intialize socket
-    if (tracker_fd == -1) {
-        perror("socket failed to be created !!!!\n");
+    if(my_ip.empty() || my_port == 0){
+        cerr << "Invalid tracker info or entry number\n";
         return 1;
     }
 
-    struct sockaddr_in tracker_sock_addr;//a structure containing socket address for internet details
-    memset(&tracker_sock_addr, 0, sizeof(tracker_sock_addr)); //initalizing all fields of structure to 0
-    tracker_sock_addr.sin_family = AF_INET;
-    tracker_sock_addr.sin_port = htons(port_no);//network byte order (big endian) - port always stoered so
+    cout<<"Tracker will listen on ---> "<<my_ip<<" : "<<my_port<<endl;
 
-    //this is done to so to convert string ip to binary ip so OS understands it and to fill the sin_addr field too
-    if (inet_pton(AF_INET, ip.c_str(), &tracker_sock_addr.sin_addr) <= 0){
-        perror("Invalid IP address given .... exiting\n");
+    // Socket to listen to clients and peers
+    tracker_fd = socket(AF_INET, SOCK_STREAM, 0);
+    if(tracker_fd < 0){
+        perror("tracker socket creation failed");
         return 1;
     }
 
-    // the binding of socket to the ip + port (making the tracker own this ip and port)
-    if (bind(tracker_fd, (struct sockaddr*)&tracker_sock_addr, sizeof(tracker_sock_addr)) < 0) {
-        perror("socket bind process has failed !!!\n");
+    int opt = 1;
+    if(setsockopt(tracker_fd, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt)) < 0){
+        perror("setsockopt failed");
         return 1;
     }
 
-    // Step 4: Listen to the port
-    if (listen(tracker_fd, 3) < 0) {
-        perror("failed to listen to the port\n");
+    sockaddr_in tracker_addr{};
+    tracker_addr.sin_family = AF_INET;
+    tracker_addr.sin_port = htons(my_port);
+    if(inet_pton(AF_INET, my_ip.c_str(), &tracker_addr.sin_addr) <= 0){
+        perror("Invalid tracker IP");
         return 1;
     }
 
-    cout << "Tracker "<< entry_no<<" has started listening on ---> "<<ip<<":"<<port_no<<endl;
-
-    // Setup peer tracker connection ----------------------------------------------------------------------------
-    if (is_primary_tracker) {
-        // Primary: accept connection from backup
-        struct sockaddr_in peer_addr;
-        socklen_t peer_len = sizeof(peer_addr);
-        peer_tracker_fd = accept(tracker_fd, (struct sockaddr*)&peer_addr, &peer_len);
-        cout << "Peer tracker connected as backup\n";
-    } 
-    else{
-        // Secondary: connect to primary
-        peer_tracker_fd = socket(AF_INET, SOCK_STREAM, 0);
-        struct sockaddr_in primary_addr;
-        memset(&primary_addr, 0, sizeof(primary_addr));
-        primary_addr.sin_family = AF_INET;
-        primary_addr.sin_port = htons(port1);
-        inet_pton(AF_INET, ip1.c_str(), &primary_addr.sin_addr);
-
-        while (connect(peer_tracker_fd, (struct sockaddr*)&primary_addr, sizeof(primary_addr)) < 0) {
-            cout << "Retrying connection to primary tracker...\n";
-            sleep(1);
-        }
-        cout << "Connected to primary tracker\n";
+    if(bind(tracker_fd, (struct sockaddr*)&tracker_addr, sizeof(tracker_addr)) < 0){
+        perror("bind failed for tracker socket");
+        return 1;
     }
 
-    // Start peer sync thread
-    if (peer_tracker_fd != -1) {
-        pthread_t sync_tid;
-        pthread_create(&sync_tid, NULL, peerSyncHandler, NULL);
-        pthread_detach(sync_tid);
+    if(listen(tracker_fd, 5) < 0){
+        perror("listen failed for tracker socket");
+        return 1;
     }
 
-    // start console thread -------------------------------------------------------------------------------
-    //made as if quit typed then to do a cleanful exit
+    cout<<"Tracker started listening PEER on "<<my_ip<<":"<<my_port<<"\n";
+
+    // Console thread
     pthread_t console_tid;
     pthread_create(&console_tid, NULL, trackerConsole, NULL);
     pthread_detach(console_tid);
 
 
-    // start action on the client threads -----------------------------------------------------------------
-    struct sockaddr_in client_sock_addr;
-    socklen_t client_len = sizeof(client_sock_addr);
+    for(auto &trk : all_trackers){
+        if(trk.first != my_ip || trk.second != my_port){
+            string* peer_args = new string[2]{trk.first, to_string(trk.second)};
+            pthread_t peer_tid;
+            pthread_create(&peer_tid, NULL, peerMonitor, (void*)peer_args);
+            pthread_detach(peer_tid);
+            break; // only one peer for simplicity
+        }
+    }
+    
 
-    while (tracker_running) {
-        int client_sock_fd = accept(tracker_fd, (struct sockaddr*)&client_sock_addr, &client_len);
+    // Accept client and peer connections
+    struct sockaddr_in client_addr;
+    socklen_t client_len = sizeof(client_addr);
 
-        if (!tracker_running) break; // exit loop if shutting down
+    while(tracker_running){
+        int client_sock_fd = accept(tracker_fd, (struct sockaddr*)&client_addr, &client_len);
+        if(!tracker_running) break;
 
-        if (client_sock_fd < 0) {
-            if (tracker_running) {
-                perror("failed to accept the request of client .... exiting\n");
-            }
+        if(client_sock_fd < 0){
+            if(tracker_running)
+                perror("accept failed for socket");
             break;
         }
 
         char client_ip[INET_ADDRSTRLEN];
         int client_port;
-        if (inet_ntop(AF_INET, &client_sock_addr.sin_addr, client_ip, INET_ADDRSTRLEN) == NULL) {
-            perror("unable to get the client ip details");
+        if(inet_ntop(AF_INET, &client_addr.sin_addr, client_ip, INET_ADDRSTRLEN) == NULL){
+            perror("unable to get IP");
         } else {
-            client_port = ntohs(client_sock_addr.sin_port);
-            cout << "Client connected from " << client_ip << ":" << client_port << endl;
+            client_port = ntohs(client_addr.sin_port);
+            cout << "New connection from " << client_ip << ":" << client_port << endl;
         }
 
         pthread_t tid;
@@ -400,8 +347,6 @@ int main(int argc, char* argv[]){
         pthread_detach(tid);
     }
 
-    
-    close(tracker_fd);
-
+    shutdownTracker();
     return 0;
 }
