@@ -12,7 +12,7 @@ unordered_map<string, Address> logged_in_users;
 int leaveGroup(string &grp_id, string &user_name);
 
 
-// function to use for user management
+// functions to use for user management
 bool createUser(string &user_name, string &password){
     lock_guard<mutex> lock(users_mutex);
 
@@ -52,19 +52,11 @@ void viewUserAuthTable(){
 }
 
 bool logout(string &user_name){
-    lock_guard<mutex> lock1(login_mutex);
+    lock_guard<mutex> lock(users_mutex);
+    
     if(logged_in_users.find(user_name) == logged_in_users.end())
         return 0;
 
-    //wherever this user is a owner leaverGroup
-    lock_guard<mutex> lock2(group_mutex);
-    for(int i = 0; i<group_list.size(); i++){
-        if(group_list[i].owner == user_name){
-            string group_id = group_list[i].group_id;
-            leaveGroup(group_id, user_name);
-        }
-    }
-    
     logged_in_users.erase(user_name);
     return 1;
 }

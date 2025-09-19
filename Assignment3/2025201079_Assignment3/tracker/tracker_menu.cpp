@@ -11,6 +11,7 @@ bool createGroup(string &grp_id, string &user_name);
 bool joinGroup(string &grp_id, string &user_name);
 string listGroup();
 int leaveGroup(string &grp_id, string &user_name);
+void listGroupMembers(string &grp_id);
 
 string listRequests(string &grp_id, string &user_name);
 int acceptRequest(string &grp_id, string &to_accept_user_name, string &owner_user_name);
@@ -156,6 +157,7 @@ string menuHandler(vector<string> &command, string &username){
                     peer_fd_out = -1;
                 }
             }
+            username.clear();
             return "logout successfully";
         }
         return "you are not logged in";
@@ -168,13 +170,18 @@ string menuHandler(vector<string> &command, string &username){
     }
 
     else if(command[0] == "show_loggedin"){
-        if(command.size() > 1)
-            return "too many parameters for command : logout";
-        if(command.size() < 1)
-            return "too few parameters for command : logout";
-        
         viewLoggedInUsers();
         return "see logged user in tracker terminal";
+    }
+
+    else if(command[0] == "show_group_mem"){
+        if(command.size() > 2)
+            return "too many parameters for command : show_gtoup_mem";
+        if(command.size() < 2)
+            return "too few parameters for command : show_group_mem";
+        
+        listGroupMembers(command[1]);
+        return "see group members in tracker terminal";
     }
 
     

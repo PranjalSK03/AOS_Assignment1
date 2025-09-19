@@ -131,26 +131,3 @@ void* peerMonitor(void* arg){
 
     return NULL;
 }
-
-// ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-// loop to always accept peer tracker connections (incoming)
-void* peerAcceptLoop(void* arg) {
-    int listen_fd = *(int*)arg;
-
-    while (tracker_running) {
-        int fd = accept(listen_fd, NULL, NULL);
-        if (fd < 0) {
-            if (tracker_running) perror("failed to accept peer tracker connection");
-            continue;
-        }
-
-        cout << "Peer tracker connected (incoming)\n";
-
-        // spawn reader thread for this peer
-        int* fd_ptr = new int(fd);
-        pthread_t tid;
-        pthread_create(&tid, NULL, peerHandler, fd_ptr);
-        pthread_detach(tid);
-    }
-    return NULL;
-}

@@ -61,13 +61,30 @@ string listGroup(){
 
 }
 
+void listGroupMembers(string &grp_id){
+    for(int i = 0; i<group_list.size(); i++){
+        if(group_list[i].group_id == grp_id){
+            for(auto ele : group_list[i].in_group_mem)
+                cout<<ele<<endl;
+        }
+    }
+}
+
 int leaveGroup(string &grp_id, string &user_name){
 
     lock_guard<mutex> lock(group_mutex);
 
     for(int i = 0; i<group_list.size(); i++){
         if(group_list[i].group_id == grp_id){
-            //if leaver is owner itself
+            
+            //if no. of members is only 1 then delete the Group
+            if(group_list[i].in_group_mem.size() == 1){ 
+                swap(group_list[i], group_list[group_list.size()-1]);
+                group_list.pop_back();
+                return 1;
+            }
+
+             //if leaver is owner itself
             if(group_list[i].owner == user_name){
                 //find new owner
                 if(!group_list[i].in_group_mem.empty()){

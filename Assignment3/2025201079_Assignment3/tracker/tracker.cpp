@@ -1,11 +1,11 @@
 #include "../headers.h"
 #include "global.h"
 
-// variable needed initialized
+// global variable for tracker and peet maintanence
 bool tracker_running = true;
-int tracker_fd = -1;                 // socket for clients & peers
-int peer_fd_out = -1;                // outgoing socket to peer
-vector<int> active_clients;
+int tracker_fd = -1; // socket for clients & peers
+int peer_fd_out = -1; // outgoing socket to peer
+vector<int> active_clients; //active client maintained
 mutex clients_mutex;
 
 //++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
@@ -29,6 +29,10 @@ void* peerMonitor(void* arg);
 void handleSync(vector<string> &tokens);
 void* peerHandler(void* arg);
 
+// in file_management.cpp
+int openFile(const char* file_name, bool flag_read, bool flag_write, bool flag_append);
+int closeFile(int file_desc);
+
 //menu program in tracker_menu.cpp
 string menuHandler(vector<string> &command, string &username);
 
@@ -46,7 +50,7 @@ void shutdownTracker(){
         tracker_fd = -1;
     }
 
-    // notify and close all active clients
+    // notifying and closing all active clients
     {
         lock_guard<mutex> lock(clients_mutex);
         for(int fd : active_clients){
@@ -57,15 +61,14 @@ void shutdownTracker(){
         active_clients.clear();
     }
 
-    // close outgoing peer socket
-    if(peer_fd_out != -1){
+    if(peer_fd_out != -1){//socket out to peer closed
         close(peer_fd_out);
         peer_fd_out = -1;
     }
 }
 
 //+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-// handle "quit" command from console
+// handling the  "quit" command from console
 void* trackerConsole(void* arg) {
     while(true) {
         string cmd;
@@ -78,6 +81,20 @@ void* trackerConsole(void* arg) {
         }
     }
     return NULL;
+}
+
+//+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+//clean up the client requested to be removed
+void cleanupClient(ThreadArgs* args) {
+    {
+        lock_guard<mutex> lock(clients_mutex);
+        active_clients.erase(
+            remove(active_clients.begin(), active_clients.end(), args->client_fd),
+            active_clients.end()
+        );
+    }
+    close(args->client_fd);
+    delete args;
 }
 
 //+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
@@ -97,6 +114,7 @@ void* clientHandler(void* arg){
     buffer[units_read] = '\0';
     string handshake(buffer);
 
+    // deciding connection type by using initial request
     bool is_peer = false;
     if(handshake == "HELLO_PEER"){
         is_peer = true;
@@ -115,113 +133,110 @@ void* clientHandler(void* arg){
         active_clients.push_back(args->client_fd);
     } 
     else{
-        close(args->client_fd);
-        delete args;
+        cleanupClient(args);
         return NULL;
     }
 
     string user_name;
     bool login_loop = true;
 
-    while(login_loop){
-        memset(buffer, 0, sizeof(buffer));
-        int units_read = read(args->client_fd, buffer, sizeof(buffer)-1);
-        if (units_read <= 0) {
-            cout << "Client disconnected\n";
-            close(args->client_fd);
-            return NULL;
-        }
-        buffer[units_read] = '\0';
-
-        string command(buffer);
-        vector<string> tokenized_command = tokenize(command);
-
-        if (!tokenized_command.empty() && tokenized_command[0] == "SYNC") {
-            handleSync(tokenized_command);
-            continue;
-        }
-
-        string reply;
-        if(tokenized_command[0] == "create_user"){
-            if(tokenized_command.size() > 3)
-                reply = "too many parameters for command : create_user";
-            else if(tokenized_command.size() < 3)
-                reply = "too few parameters for command : create_user";
-            else if(createUser(tokenized_command[1], tokenized_command[2])){
-                reply = "User created successfully";
-                if (peer_fd_out != -1) {
-                    string msg = "SYNC " + tokenized_command[0] + " " + tokenized_command[1] + " " + tokenized_command[2];
-                    write(peer_fd_out, msg.c_str(), msg.size());
-                }
+    while(1){
+            while(login_loop){
+            memset(buffer, 0, sizeof(buffer));
+            int units_read = read(args->client_fd, buffer, sizeof(buffer)-1);
+            if (units_read <= 0) {
+                cout << "Client disconnected\n";
+                cleanupClient(args);
+                return NULL;
             }
-            else
-                reply = "User Already exists";
-        }
-        else if(tokenized_command[0] == "login"){
-            if(tokenized_command.size() > 3)
-                reply = "too many parameters for command : create_user";
-            else if(tokenized_command.size() < 3)
-                reply = "too few parameters for command : create_user";
-            else {
-                int rep_type = authUser(tokenized_command[1], tokenized_command[2], args->client_ip, args->client_port);
-                if(rep_type == 1){
-                    user_name = tokenized_command[1];
-                    reply = "login successful";
-                    login_loop = false;
+            buffer[units_read] = '\0';
+
+            string command(buffer);
+            vector<string> tokenized_command = tokenize(command);
+
+            if (!tokenized_command.empty() && tokenized_command[0] == "SYNC") {
+                handleSync(tokenized_command);
+                continue;
+            }
+
+            string reply;
+            if(tokenized_command[0] == "create_user"){
+                if(tokenized_command.size() > 3)
+                    reply = "too many parameters for command : create_user";
+                else if(tokenized_command.size() < 3)
+                    reply = "too few parameters for command : create_user";
+                else if(createUser(tokenized_command[1], tokenized_command[2])){
+                    reply = "User created successfully";
+                    if (peer_fd_out != -1) {
+                        string msg = "SYNC " + tokenized_command[0] + " " + tokenized_command[1] + " " + tokenized_command[2];
+                        write(peer_fd_out, msg.c_str(), msg.size());
+                    }
                 }
-                else if(rep_type == -2)
-                    reply = "such user already logged in can't log in again";
-                else if(rep_type == 0)
-                    reply = "login failed : incorrect credentials";
                 else
-                    reply = "you entry for logging in doesn't exists (create username and password)";
+                    reply = "User Already exists";
+            }
+            else if(tokenized_command[0] == "login"){
+                if(tokenized_command.size() > 3)
+                    reply = "too many parameters for command : create_user";
+                else if(tokenized_command.size() < 3)
+                    reply = "too few parameters for command : create_user";
+                else {
+                    int rep_type = authUser(tokenized_command[1], tokenized_command[2], args->client_ip, args->client_port);
+                    if(rep_type == 1){
+                        user_name = tokenized_command[1];
+                        reply = "login successful";
+                        login_loop = false;
+                    }
+                    else if(rep_type == -2)
+                        reply = "such user already logged in can't log in again";
+                    else if(rep_type == 0)
+                        reply = "login failed : incorrect credentials";
+                    else
+                        reply = "you entry for logging in doesn't exists (create username and password)";
+                }
+            }
+            else{
+                reply = "command invalid !!! You are not logged in (Log in first)";
+            }
+
+            int unit_written = write(args->client_fd, reply.c_str(), reply.size());
+            if(unit_written == -1){
+                perror("failed to send the reply to the user");
             }
         }
-        else{
-            reply = "command invalid !!! You are not logged in (Log in first)";
-        }
 
-        int unit_written = write(args->client_fd, reply.c_str(), reply.size());
-        if(unit_written == -1){
-            perror("failed to send the reply to the user");
-        }
-    }
+        while(true){
+            memset(buffer, 0, sizeof(buffer));
+            int units_read = read(args->client_fd, buffer, sizeof(buffer)-1);
+            if(units_read <= 0){
+                cout << "Client " << args->client_ip << ":"<< args->client_port <<" disconnected\n";
+                cleanupClient(args);
+                return NULL;
+            }
+            buffer[units_read] = '\0';
 
-    while(true){
-        memset(buffer, 0, sizeof(buffer));
-        int units_read = read(args->client_fd, buffer, sizeof(buffer)-1);
-        if(units_read <= 0){
-            cout << "Client " << args->client_ip << ":"<< args->client_port <<" disconnected\n";
-            close(args->client_fd);
-            return NULL;
-        }
-        buffer[units_read] = '\0';
+            string command(buffer);
+            vector<string> tokenized_command = tokenize(command);
 
-        string command(buffer);
-        vector<string> tokenized_command = tokenize(command);
+            if (!tokenized_command.empty() && tokenized_command[0] == "SYNC") {
+                handleSync(tokenized_command);
+                continue;
+            }
 
-        if (!tokenized_command.empty() && tokenized_command[0] == "SYNC") {
-            handleSync(tokenized_command);
-            continue;
-        }
-
-        string reply = menuHandler(tokenized_command, user_name);
-        int unit_written = write(args->client_fd, reply.c_str(), reply.size());
-        if(unit_written == -1){
-            perror("failed to send the reply to the user");
+            string reply = menuHandler(tokenized_command, user_name);
+            int unit_written = write(args->client_fd, reply.c_str(), reply.size());
+            if(unit_written == -1){
+                perror("failed to send the reply to the user");
+            }
+            if(user_name == ""){
+                login_loop = true;
+                break;
+            }
         }
     }
 
-    {
-        lock_guard<mutex> lock(clients_mutex);
-        active_clients.erase(
-            remove(active_clients.begin(), active_clients.end(), args->client_fd),
-            active_clients.end()
-        );
-    }
 
-    close(args->client_fd);
-    delete args;
+    cleanupClient(args);
     return NULL;
 }
 
@@ -236,30 +251,70 @@ int main(int argc, char* argv[]){
 
     signal(SIGINT, SIG_IGN);
 
-    ifstream tracker_info_file(argv[1]);
-    if(!tracker_info_file) {
-        perror("Error: could not open tracker info file\n");
+    int entry_no = checkValidIntegerAndConvert(argv[2], "line no. in file for (ip + port) to listen from");
+
+    //reading ip an port
+    int fd = openFile(argv[1], 1, 0, 0);
+    if(fd < 0){
+        perror("Error: could not open tracker info file");
         return 1;
     }
-
-    int entry_no = checkValidIntegerAndConvert(argv[2], "line no. in file for (ip + port) to listen from");
 
     string my_ip;
     int my_port = 0;
     string file_ip;
     int file_port;
     int current_line = 0;
-
     vector<pair<string,int>> all_trackers;
-    while(tracker_info_file >> file_ip >> file_port){
-        current_line++;
-        all_trackers.push_back({file_ip, file_port});
-        if(current_line == entry_no){
-            my_ip = file_ip;
-            my_port = file_port;
+
+    const int buf_size = 1024;
+    char buffer[buf_size];
+    string leftover; // for lines split across reads
+    ssize_t bytes_read;
+
+    while((bytes_read = read(fd, buffer, buf_size)) > 0){
+        leftover.append(buffer, bytes_read);
+        size_t pos;
+        while((pos = leftover.find('\n')) != string::npos){
+            string line = leftover.substr(0, pos);
+            leftover.erase(0, pos + 1);
+            
+            // parse line into ip and port
+            istringstream iss(line);
+            if(!(iss >> file_ip >> file_port)) {
+                cerr << "Invalid line format: " << line << "\n";
+                continue;
+            }
+            current_line++;
+            all_trackers.push_back({file_ip, file_port});
+            if(current_line == entry_no){
+                my_ip = file_ip;
+                my_port = file_port;
+            }
         }
     }
-    tracker_info_file.close();
+
+    if(bytes_read < 0){
+        perror("Error reading file");
+        close(fd);
+        return 1;
+    }
+
+    // handle last line if no '\n' at EOF
+    if(!leftover.empty()){
+        istringstream iss(leftover);
+        if(iss >> file_ip >> file_port){
+            current_line++;
+            all_trackers.push_back({file_ip, file_port});
+            if(current_line == entry_no){
+                my_ip = file_ip;
+                my_port = file_port;
+            }
+        }
+    }
+
+    closeFile(fd);
+    //file reading ends
 
     if(my_ip.empty() || my_port == 0){
         cerr << "Invalid tracker info or entry number\n";

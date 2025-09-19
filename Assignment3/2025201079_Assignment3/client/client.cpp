@@ -1,7 +1,26 @@
 #include "../headers.h"
 
+//global variabels 
+bool connection_estd = false;
+int client_sock_fd = -1;
+int current_tracker = -1; // to track which tracker is currently active
+
 //utility
 void tokenizeIpPort(char* ip_port, string &ip, int &port);
+int openFile(const char* file_name, bool flag_read, bool flag_write, bool flag_append);
+int closeFile(int file_desc);
+
+
+// +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+void handle_sigint(int sig) {
+    if(client_sock_fd != -1){
+        string logout_cmd = "logout";
+        send(client_sock_fd, logout_cmd.c_str(), logout_cmd.size(), 0);
+        close(client_sock_fd);
+    }
+    cout << "\nClient cleanely exiting due to Ctrl+C\n";
+    exit(0);
+}
 
 // +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
 // helper function to connect to a tracker
@@ -26,7 +45,6 @@ int connectToTracker(const string &tracker_ip, int tracker_port) {
     if (connect(sock_fd, (struct sockaddr*)&tracker_sock_addr, sizeof(tracker_sock_addr)) == 0) {
         cout << "successfully connected to tracker ----> " << tracker_ip << ":" << tracker_port << endl;
 
-        // +++ Added: send handshake to identify as client +++
         const char* handshake = "HELLO_CLIENT";
         int sent_bytes = send(sock_fd, handshake, strlen(handshake), 0);
         if (sent_bytes != (int)strlen(handshake)) {
@@ -57,38 +75,71 @@ int main(int argc, char *argv[]){
         return 1;
     }
 
+    //handle ctrl+C
+    signal(SIGINT, handle_sigint);
+
     string client_ip;
     int client_port;
 
     tokenizeIpPort(argv[1], client_ip, client_port);// tokenize client ip:port (not used for connection here, but kept for completeness)
     string tracker_file = argv[2];
 
-    // Open tracker file
-    ifstream tracker_info_file(tracker_file);
-    if (!tracker_info_file) {
-        perror("Error while opening the given tracker file\n");
+    // open tracker file to read ip and ports of tracker
+    int fd = openFile(tracker_file.c_str(), 1, 0 ,0);
+    if (fd < 0) {
+        perror("Error while opening the given tracker file");
         return 1;
     }
 
-    // -------------------------------------------------------------------------------
-    // store all trackers instead of just trying once
     vector<pair<string,int>> trackers;
-    string tracker_ip;
-    int tracker_port;
-    while(tracker_info_file >> tracker_ip >> tracker_port){
-        trackers.push_back({tracker_ip, tracker_port});
+    string leftover;
+    const int buf_size = 1024;
+    char buffer[buf_size];
+    ssize_t bytes_read;
+
+    while ((bytes_read = read(fd, buffer, buf_size)) > 0) {
+        leftover.append(buffer, bytes_read);
+        size_t pos;
+        while ((pos = leftover.find('\n')) != string::npos) {
+            string line = leftover.substr(0, pos);
+            leftover.erase(0, pos + 1);
+
+            // parse IP and port
+            istringstream iss(line);
+            string tracker_ip;
+            int tracker_port;
+            if (!(iss >> tracker_ip >> tracker_port)) {
+                cerr << "Invalid line format: " << line << "\n";
+                continue;
+            }
+            trackers.push_back({tracker_ip, tracker_port});
+        }
     }
-    tracker_info_file.close();
+
+    if (bytes_read < 0) {
+        perror("Error reading file");
+        close(fd);
+        return 1;
+    }
+
+    // handle last line if no '\n' at EOF
+    if (!leftover.empty()) {
+        istringstream iss(leftover);
+        string tracker_ip;
+        int tracker_port;
+        if (iss >> tracker_ip >> tracker_port) {
+            trackers.push_back({tracker_ip, tracker_port});
+        }
+    }
+
+    closeFile(fd);
+    //file reading ends here
 
     if(trackers.empty()){
         cout<<"No trackers available from "<<tracker_file<<endl;
         return 1;
     }
-    // ---------------------------------------------------------------------------------
 
-    bool connection_estd = false;
-    int client_sock_fd = -1;
-    int current_tracker = -1; // to track which tracker is currently active
 
     // --------------------------------------------------------------------------------
     // try connecting to trackers in one by one
@@ -100,22 +151,28 @@ int main(int argc, char *argv[]){
             break;
         }
     }
-    // ----------------------------------------------------------------------------------
-
     if (!connection_estd) {
         cout<<"No trackers available from "<<tracker_file<<endl;
         return 1;
     }
 
-
+    // ----------------------------------------------------------------------------------
     //req send and reply recieve
     while(1){
         string command;
         cout<<"$> ";
-        getline(cin, command);
+        if(!getline(cin, command)){
+            cout<<"\n";
+            break;
+        }
+
+        if (command.empty()) 
+            continue;
 
         if(command == "quit"){
             cout<<"exiting"<<endl;
+            command = "logout";
+            send(client_sock_fd, command.c_str(), command.size(), 0);
             break;
         }
 
