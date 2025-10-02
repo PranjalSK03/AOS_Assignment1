@@ -186,7 +186,7 @@ string menuHandler(vector<string> &command, string &username){
             return "you are not member of group yet";
         }
         else if(ret_val == 0){
-            return "file already exists and you are made an owner too for it ";
+            return "a file already exists with this name upload with different name ";
         }
 
         return "File uploaded successfully";
@@ -220,8 +220,6 @@ string menuHandler(vector<string> &command, string &username){
             cout << "no such file you are requesting for";
             return "\n";
         }
-
-        cout<<meta_data;
 
         return meta_data;
 

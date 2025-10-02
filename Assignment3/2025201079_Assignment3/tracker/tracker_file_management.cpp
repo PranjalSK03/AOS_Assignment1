@@ -96,10 +96,6 @@ int upload_file(string &username, string &group_id, string &file_name, string &f
             if(files_table[group_id][file_name].owners.find(username) != files_table[group_id][file_name].owners.end()){
                 return -2; // you have uploaded the file already
             }
-            {
-                lock_guard<mutex> u_lock(users_mutex);
-                files_table[group_id][file_name].owners[username] = {user_auth_details[username].second.ip, user_auth_details[username].second.port, file_path};
-            }
             return 0;//file already exists and you are made an owner too for it 
         }
     }

@@ -12,7 +12,7 @@ string client_ip; // for server
 int client_port; // for server
 
 string to_download_file_path;
-FileInfo donwload_file_data;
+FileInfo download_file_data;
 
 
 //from utility
@@ -31,6 +31,7 @@ void startFileServer();
 FileInfo parseFileMetadata(string &meta_data);
 void displayFileInfo(const FileInfo &info); 
 bool isValidPath(const string &path);
+bool downloadFile(const FileInfo &file_info, const string &download_path);
 
 
 // +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
@@ -106,8 +107,17 @@ int main(int argc, char *argv[]){
     // the server port of the client
     tokenizeIpPort(argv[1], client_ip, client_port);// tokenize client ip:port (not used for connection here, but kept for completeness)
     pthread_t server_thread;
-    pthread_create(&server_thread, nullptr, (void*(*)(void*))startFileServer, nullptr);
-    pthread_detach(server_thread);
+    int ret = pthread_create(&server_thread, nullptr, (void*(*)(void*))startFileServer, nullptr);
+    if (ret != 0) {
+        perror("Failed to start client file server thread\n");
+    } 
+    else {
+        pthread_detach(server_thread);  // detach so it runs independently
+        {
+            lock_guard<mutex> lock(cout_mutex);
+            cout << "[Server] Client file server started in background.\n";
+        }
+    }
 
     //tracker file ip and port detail file
     string tracker_file = argv[2];
@@ -290,8 +300,14 @@ int main(int argc, char *argv[]){
                 cout << "Recieved from the tracker ---> " << "some error occured TRY AGAIN" << endl;
                 continue;
             }
-            donwload_file_data = parseFileMetadata(meta_data);
-            displayFileInfo(donwload_file_data);
+            download_file_data = parseFileMetadata(meta_data);
+            displayFileInfo(download_file_data);
+            if(downloadFile(download_file_data, to_download_file_path + download_file_data.file_name)){
+                cout<< "!!!!! FILE DOWNLOAD SUCCESS !!!!!"<<endl;
+            }
+            else{
+                cout<< "error in file donwload so retry "<<endl;
+            }
         }
 
         if(string(buffer) == "SHUTDOWN"){

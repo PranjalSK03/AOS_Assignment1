@@ -87,8 +87,11 @@ string upload_file_send(string &group_id, string &file_path){
     }
 
     string file_name = "";
+    string dir_path = file_path; // copy of original (will contain file path without file name)
+
     for (int i = file_path.length() - 1; i >= 0; i--) {
         if (file_path[i] == '/' || file_path[i] == '\\') {
+            dir_path = file_path.substr(0, i); // directory path without trailing slash
             break;
         }
         file_name = file_path[i] + file_name;
@@ -114,5 +117,5 @@ string upload_file_send(string &group_id, string &file_path){
         chunk_hashes_serialized += hash + " ";
     }
 
-    return "upload_file " + group_id + " " + file_name + " " + file_path + " " + file_sha + " " + file_size + " " + no_of_chunks + " " + chunk_hashes_serialized;
+    return "upload_file " + group_id + " " + file_name + " " + dir_path + " " + file_sha + " " + file_size + " " + no_of_chunks + " " + chunk_hashes_serialized;
 }

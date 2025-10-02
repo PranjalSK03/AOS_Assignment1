@@ -14,14 +14,16 @@ vector<char> readFileChunk(const string &filepath, size_t chunk_number, size_t c
 
     int fd = openFile(filepath.c_str(), 1, 0, 0);
     if (fd < 0) {
-        perror("open");
         buffer.clear();
         return buffer;
     }
 
     off_t offset = (off_t)chunk_number * chunk_size;
     if (lseek(fd, offset, SEEK_SET) == (off_t)-1) {
-        perror("lseek error to realocate file pointer to the desired location\n");
+        {
+            lock_guard<mutex> lock(cout_mutex);
+            perror("lseek error to realocate file pointer to the desired location\n");
+        }
         close(fd);
         buffer.clear();
         return buffer;
@@ -29,7 +31,10 @@ vector<char> readFileChunk(const string &filepath, size_t chunk_number, size_t c
 
     ssize_t bytesRead = read(fd, buffer.data(), chunk_size);
     if (bytesRead < 0) {
-        perror("read the file to fetch data unsuccessful\n");
+        {
+            lock_guard<mutex> lock(cout_mutex);
+            perror("read the file to fetch data unsuccessful\n");
+        }
         buffer.clear();
     }
     else{
@@ -46,7 +51,7 @@ void* handleDownloadRequest(void* arg) {
     delete (int*)arg;
 
     char buffer[2048];
-    int n = read(client_fd, buffer, sizeof(buffer) - 1);
+    ssize_t n = read(client_fd, buffer, sizeof(buffer) - 1);
     if (n <= 0) {
         close(client_fd);
         return NULL;
@@ -58,7 +63,10 @@ void* handleDownloadRequest(void* arg) {
     size_t chunk_number;
 
     if (sscanf(buffer, "%1023s %255s %zu", filepath_c, filename_c, &chunk_number) != 3) {
-        cerr << "Invalid request format" << endl;
+        {
+            lock_guard<mutex> lock(cout_mutex);
+            cerr << "[Server] Invalid request format" << endl;
+        }
         close(client_fd);
         return NULL;
     }
@@ -66,19 +74,34 @@ void* handleDownloadRequest(void* arg) {
     string filepath(filepath_c);
     string filename(filename_c);
 
-    vector<char> data = readFileChunk(filepath + "/" + filename, chunk_number, CHUNK_SZ);
+    cout<<filepath <<" --- "<<endl;
+    cout<<filename <<" --- "<<endl;
 
-    if (!data.empty()){
-        if(write(client_fd, data.data(), data.size())){
-            close(client_fd);
-            cout << "unable to write the data back to the asker";
-            return NULL;
+    vector<char> data = readFileChunk(filepath + "/" + filename, chunk_number, CHUNK_SZ);
+    if (data.empty()) {
+        {
+            lock_guard<mutex> lock(cout_mutex);
+            cerr << "[Server] Failed to read chunk " << chunk_number << " for file " << filename << endl;
         }
+        
+        close(client_fd);
+        return NULL;
     }
 
+    if (write(client_fd, data.data(), data.size()) != (ssize_t)data.size()) {
+        {
+            lock_guard<mutex> lock(cout_mutex);
+            cerr << "[Server] Failed to send chunk " << chunk_number << " for file " << filename << endl;
+        }
+        close(client_fd);
+        return NULL;
+    }
+
+    // Success
     close(client_fd);
     return NULL;
 }
+
 
 
 // +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
@@ -126,7 +149,7 @@ void startFileServer(){
         int* pclient = new int(client_fd);
         // create a seperate thread to handle the request
         pthread_t tid;
-        pthread_create(&tid, nullptr, handleDownloadRequest, pclient);
+        pthread_create(&tid, NULL, handleDownloadRequest, pclient);
         pthread_detach(tid);
     }
 

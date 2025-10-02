@@ -28,4 +28,4 @@ struct FileInfo {
 };
 
 extern string to_download_file_path;
-extern FileInfo donwload_file_data;
+extern FileInfo download_file_data;
