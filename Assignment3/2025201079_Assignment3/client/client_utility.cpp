@@ -46,3 +46,17 @@ void tokenizeIpPort(char* ip_port, string &ip, int &port){
     }
     port = checkValidIntegerAndConvert(token, "client port value");
 }
+
+vector<string> tokenize(string& str){
+    vector<string> tokens;
+    char* cstr = strdup(str.c_str()); 
+    char* token = strtok(cstr, " ");
+
+    while (token != NULL) {
+        tokens.push_back(string(token));
+        token = strtok(NULL, " ");
+    }
+    free(cstr); // free allocated memory
+    
+    return tokens;
+}

@@ -1,9 +1,19 @@
 #include "../headers.h"
 #include "global.h"
 
+// struct Address{
+//     string ip;
+//     int port;
+// };
+
+// struct ServerAddress{
+//     string ip;
+//     int port;
+// };
+
 //variables to be used for user_management
 mutex users_mutex;
-unordered_map<string, string> user_auth_details;
+unordered_map<string, pair<string, ServerAddress>> user_auth_details;
 mutex login_mutex;
 unordered_map<string, Address> logged_in_users;
 
@@ -13,11 +23,11 @@ int leaveGroup(string &grp_id, string &user_name);
 
 
 // functions to use for user management
-bool createUser(string &user_name, string &password){
+bool createUser(string &user_name, string &password, string &server_ip, int server_port){
     lock_guard<mutex> lock(users_mutex);
 
     if(user_auth_details.find(user_name) == user_auth_details.end()){
-        user_auth_details[user_name] = password;
+        user_auth_details[user_name] = {password, {server_ip, server_port}};
         return 1;
     }
     return 0; 
@@ -34,7 +44,7 @@ int authUser(string &user_name, string &password, string ip, int port ){
         return -2;
     }
 
-    if(user_auth_details.find(user_name) != user_auth_details.end() && user_auth_details[user_name] == password){
+    if(user_auth_details.find(user_name) != user_auth_details.end() && user_auth_details[user_name].first == password){
         lock_guard<mutex> lock(login_mutex);
 
         logged_in_users[user_name] = {ip, port};
@@ -47,7 +57,7 @@ void viewUserAuthTable(){
     lock_guard<mutex> lock(users_mutex);
 
     for(auto &ele: user_auth_details){
-        cout<<ele.first<< " --> "<<ele.second<<endl;
+        cout<<ele.first<< " --> "<<ele.second.first<<endl;
     }
 }
 

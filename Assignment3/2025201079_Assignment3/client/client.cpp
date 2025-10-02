@@ -1,14 +1,36 @@
 #include "../headers.h"
+#include "global.h"
 
 //global variabels 
 bool connection_estd = false;
 int client_sock_fd = -1;
 int current_tracker = -1; // to track which tracker is currently active
+int buff_size = 2048;
+mutex cout_mutex;
 
-//utility
+string client_ip; // for server 
+int client_port; // for server
+
+string to_download_file_path;
+FileInfo donwload_file_data;
+
+
+//from utility
 void tokenizeIpPort(char* ip_port, string &ip, int &port);
+vector<string> tokenize(string& str);
 int openFile(const char* file_name, bool flag_read, bool flag_write, bool flag_append);
 int closeFile(int file_desc);
+
+//from clien_upload_file.cpp
+string upload_file_send(string &group_id, string &filepath);
+
+//from client_server.cpp
+void startFileServer();
+
+//from client_download.cpp
+FileInfo parseFileMetadata(string &meta_data);
+void displayFileInfo(const FileInfo &info); 
+bool isValidPath(const string &path);
 
 
 // +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
@@ -43,9 +65,11 @@ int connectToTracker(const string &tracker_ip, int tracker_port) {
     }
 
     if (connect(sock_fd, (struct sockaddr*)&tracker_sock_addr, sizeof(tracker_sock_addr)) == 0) {
-        cout << "successfully connected to tracker ----> " << tracker_ip << ":" << tracker_port << endl;
-
-        const char* handshake = "HELLO_CLIENT";
+        {
+            lock_guard<mutex> lock(cout_mutex);
+            cout << "successfully connected to tracker ----> " << tracker_ip << ":" << tracker_port << endl;
+        }
+        const char* handshake = "HELLO_CLIENT\n";
         int sent_bytes = send(sock_fd, handshake, strlen(handshake), 0);
         if (sent_bytes != (int)strlen(handshake)) {
             perror("Failed to send HELLO_CLIENT handshake");
@@ -78,10 +102,14 @@ int main(int argc, char *argv[]){
     //handle ctrl+C
     signal(SIGINT, handle_sigint);
 
-    string client_ip;
-    int client_port;
 
+    // the server port of the client
     tokenizeIpPort(argv[1], client_ip, client_port);// tokenize client ip:port (not used for connection here, but kept for completeness)
+    pthread_t server_thread;
+    pthread_create(&server_thread, nullptr, (void*(*)(void*))startFileServer, nullptr);
+    pthread_detach(server_thread);
+
+    //tracker file ip and port detail file
     string tracker_file = argv[2];
 
     // open tracker file to read ip and ports of tracker
@@ -159,6 +187,8 @@ int main(int argc, char *argv[]){
     // ----------------------------------------------------------------------------------
     //req send and reply recieve
     while(1){
+        buff_size = 2048;
+
         string command;
         cout<<"$> ";
         if(!getline(cin, command)){
@@ -172,15 +202,53 @@ int main(int argc, char *argv[]){
         if(command == "quit"){
             cout<<"exiting"<<endl;
             command = "logout";
-            send(client_sock_fd, command.c_str(), command.size(), 0);
+            send(client_sock_fd, (command + "\n").c_str(), (command + "\n").size(), 0);
             break;
         }
 
+        vector<string> command_tokens = tokenize(command);
+
+        if(command_tokens[0] == "create_user"){
+            command += " " + client_ip + " " + to_string(client_port);
+        }
+
+        //reform command for upload_file command
+        else if(command_tokens[0] == "upload_file"){
+            if(command_tokens.size() < 3 || command_tokens.size() > 3){
+                cout << "Usage: upload_file <group_id> <file_path>\n";
+                continue;
+            }
+            if((command = upload_file_send(command_tokens[1], command_tokens[2])) == "error upload"){
+                cout << "could'nt execute the command" << endl;
+                continue;
+            }
+        }
+
+        //reform command for download_file command
+        else if(command_tokens[0] == "download_file"){
+            if(command_tokens.size() < 4 || command_tokens.size() > 4){
+                cout << "Usage: download_file <group_id> <file_name> <download_file_path>\n";
+                continue;
+            }
+            if(!isValidPath(command_tokens[3])){
+                cout << "invalid path to download given";
+                continue;
+            }
+
+            to_download_file_path = command_tokens[3];
+            command_tokens.pop_back();
+
+            command = command_tokens[0] + " " + command_tokens[1] + " " + command_tokens[2];
+            cout<<"--> "<<command<<endl;
+            buff_size = 524288; // 512 KB
+            
+        }
+
         // Send requests
-        send(client_sock_fd, command.c_str(), command.size(), 0);
+        send(client_sock_fd, (command + "\n").c_str(), (command + "\n").size(), 0);
 
         // Receiving reply
-        char buffer[2048];
+        char buffer[buff_size];
         int n = read(client_sock_fd, buffer, sizeof(buffer) - 1);
 
         if (n <= 0) {
@@ -212,8 +280,20 @@ int main(int argc, char *argv[]){
         }
 
         buffer[n] = '\0';
-        cout << "Recieved from the tracker ---> " << buffer << endl;
+        if(command_tokens[0] != "download_file")
+            cout << "Recieved from the tracker ---> " << buffer << endl;
+
         //if message is shutdown try to reconnect
+        if(command_tokens[0] == "download_file"){
+            string meta_data(buffer);
+            if(meta_data == "\n"){
+                cout << "Recieved from the tracker ---> " << "some error occured TRY AGAIN" << endl;
+                continue;
+            }
+            donwload_file_data = parseFileMetadata(meta_data);
+            displayFileInfo(donwload_file_data);
+        }
+
         if(string(buffer) == "SHUTDOWN"){
             cout << "Tracker "<< trackers[current_tracker].first << ":" << trackers[current_tracker].second <<" not online ..... \n";
             close(client_sock_fd);
@@ -245,5 +325,6 @@ int main(int argc, char *argv[]){
 
     if(client_sock_fd != -1)
         close(client_sock_fd);
+
     return 0;
 }

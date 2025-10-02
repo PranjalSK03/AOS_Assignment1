@@ -8,13 +8,15 @@ int peer_fd_out = -1; // outgoing socket to peer
 vector<int> active_clients; //active client maintained
 mutex clients_mutex;
 
+thread_local string user_name;
+
 //++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
 //in tracker_utility.cpp
 int checkValidIntegerAndConvert(const char* str, const char* type);
 vector<string> tokenize(string& str);
 
 //in user_mangagment.cpp
-bool createUser(string &user_name, string &password);
+bool createUser(string &user_name, string &password, string &server_ip, int server_port);
 int authUser(string &user_name, string &password, string ip, int port);
 bool logout(string &user_name);
 
@@ -116,7 +118,8 @@ void* clientHandler(void* arg){
 
     // deciding connection type by using initial request
     bool is_peer = false;
-    if(handshake == "HELLO_PEER"){
+    if(handshake == "HELLO_PEER\n"){
+        // if peer request comes in
         is_peer = true;
         peer_fd_out = args->client_fd; // store outgoing peer socket
         cout << "Peer tracker connected (incoming/outgoing)\n";
@@ -127,7 +130,7 @@ void* clientHandler(void* arg){
         delete args; 
         return NULL;
     } 
-    else if(handshake == "HELLO_CLIENT"){
+    else if(handshake == "HELLO_CLIENT\n"){
         // normal clients
         lock_guard<mutex> lock(clients_mutex);
         active_clients.push_back(args->client_fd);
@@ -137,21 +140,39 @@ void* clientHandler(void* arg){
         return NULL;
     }
 
-    string user_name;
+    
     bool login_loop = true;
 
     while(1){
-            while(login_loop){
-            memset(buffer, 0, sizeof(buffer));
-            int units_read = read(args->client_fd, buffer, sizeof(buffer)-1);
-            if (units_read <= 0) {
-                cout << "Client disconnected\n";
-                cleanupClient(args);
-                return NULL;
-            }
-            buffer[units_read] = '\0';
+        while(login_loop){
 
-            string command(buffer);
+            string command;
+
+            //reading till newline not encountered
+            while (true) {
+
+                memset(buffer, 0, sizeof(buffer));
+
+                int units_read = read(args->client_fd, buffer, sizeof(buffer) - 1);
+                if (units_read <= 0) {
+                    cout << "Client disconnected\n";
+                    cleanupClient(args);
+                    return NULL;
+                }
+
+                buffer[units_read] = '\0';
+                command.append(buffer);
+
+                if (command.find('\n') != string::npos) {
+                    // trim newline(s) from end
+                    while (!command.empty() && 
+                        (command.back() == '\n' || command.back() == '\r')) {
+                        command.pop_back();
+                    }
+                    break;
+                }
+            }
+
             vector<string> tokenized_command = tokenize(command);
 
             if (!tokenized_command.empty() && tokenized_command[0] == "SYNC") {
@@ -161,14 +182,14 @@ void* clientHandler(void* arg){
 
             string reply;
             if(tokenized_command[0] == "create_user"){
-                if(tokenized_command.size() > 3)
+                if(tokenized_command.size() > 5)
                     reply = "too many parameters for command : create_user";
-                else if(tokenized_command.size() < 3)
+                else if(tokenized_command.size() < 5)
                     reply = "too few parameters for command : create_user";
-                else if(createUser(tokenized_command[1], tokenized_command[2])){
+                else if(createUser(tokenized_command[1], tokenized_command[2], tokenized_command[3], stoi(tokenized_command[4]))){
                     reply = "User created successfully";
                     if (peer_fd_out != -1) {
-                        string msg = "SYNC " + tokenized_command[0] + " " + tokenized_command[1] + " " + tokenized_command[2];
+                        string msg = "SYNC " + tokenized_command[0] + " " + tokenized_command[1] + " " + tokenized_command[2] + " " + tokenized_command[3] + " " + tokenized_command[4] + "\n";
                         write(peer_fd_out, msg.c_str(), msg.size());
                     }
                 }
@@ -206,16 +227,32 @@ void* clientHandler(void* arg){
         }
 
         while(true){
-            memset(buffer, 0, sizeof(buffer));
-            int units_read = read(args->client_fd, buffer, sizeof(buffer)-1);
-            if(units_read <= 0){
-                cout << "Client " << args->client_ip << ":"<< args->client_port <<" disconnected\n";
-                cleanupClient(args);
-                return NULL;
-            }
-            buffer[units_read] = '\0';
+            string command;
 
-            string command(buffer);
+            //reading till newline not encountered
+            while (true) {
+
+                memset(buffer, 0, sizeof(buffer));
+
+                int units_read = read(args->client_fd, buffer, sizeof(buffer) - 1);
+                if (units_read <= 0) {
+                    cout << "Client disconnected\n";
+                    cleanupClient(args);
+                    return NULL;
+                }
+
+                buffer[units_read] = '\0';
+                command.append(buffer);
+
+                if (command.find('\n') != string::npos) {
+                    // trim newline(s) from end
+                    while (!command.empty() && 
+                        (command.back() == '\n' || command.back() == '\r')) {
+                        command.pop_back();
+                    }
+                    break;
+                }
+            }
             vector<string> tokenized_command = tokenize(command);
 
             if (!tokenized_command.empty() && tokenized_command[0] == "SYNC") {

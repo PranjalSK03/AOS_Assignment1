@@ -4,7 +4,7 @@
 // struct Groups{
 //     string group_id;
 //     string owner; //stores username of the creator
-//     queue<string> req_list;
+//     unordered_set<string> req_list;
 //     unordered_set<string> in_group_mem;
 // };
 
@@ -24,10 +24,10 @@ bool createGroup(string &grp_id, string &user_name){
             return 0;
     }
 
-    queue<string> q;
+    unordered_set<string> r;
     unordered_set<string> s;
     s.insert(user_name);
-    group_list.push_back({grp_id, user_name, q, s});
+    group_list.push_back({grp_id, user_name, r, s});
 
     return 1;
 }
@@ -38,7 +38,7 @@ bool joinGroup(string &grp_id, string &user_name){
 
     for(int i = 0; i<group_list.size(); i++){
         if(group_list[i].group_id == grp_id){
-            group_list[i].req_list.push(user_name);
+            group_list[i].req_list.insert(user_name);
             return 1;
         }       
     }
@@ -127,36 +127,32 @@ string listRequests(string &grp_id, string &user_name){
 
     lock_guard<mutex> lock(group_mutex);
 
+
     string result = "\n";
-    bool is_owner = false;
-    bool is_group = false;
 
     for(int i = 0; i<group_list.size(); i++){
         if(group_list[i].group_id == grp_id){
-            is_group = true;
+
             if(group_list[i].owner == user_name){
-                is_owner = true;
+                
                 int sz = group_list[i].req_list.size();
                 if(sz == 0)
                     return "No requests yet to show";
-                while(sz--){
-                    string client_req = group_list[i].req_list.front();
+                for(auto ele : group_list[i].req_list){
+                    string client_req = ele;
                     result += client_req;
                     result += "\n";
-                    group_list[i].req_list.pop();
-                    group_list[i].req_list.push(client_req);
                 }
+                return result;
+            }
+            else{
+                return "You are not authorized to ask for list of requests (not owner)";
             }
         }  
     }
 
-    if(!is_group){
-        return "No such group exists";
-    }
-
-    if(is_owner)
-        return result;
-    return "You are not authorized to ask for list of requests (not owner)";
+    return "No such group exists";
+ 
 }
     
 
@@ -171,21 +167,12 @@ int acceptRequest(string &grp_id, string &to_accept_user_name, string &owner_use
                 if(sz == 0)
                     return -2;
 
-                bool accepted = false;
-                while(sz--){
-                    string client_req_username = group_list[i].req_list.front();
-                    if(client_req_username == to_accept_user_name){
-                        group_list[i].req_list.pop();
-                        group_list[i].in_group_mem.insert(client_req_username);
-                        accepted = true;
-                    }
-                    group_list[i].req_list.pop();
-                    group_list[i].req_list.push(client_req_username);
+                if(group_list[i].req_list.find(to_accept_user_name) == group_list[i].req_list.end()){
+                    return -3; // no such user
                 }
-
-                if(accepted)
-                    return 1;
-                return -3; // no such user
+                group_list[i].in_group_mem.insert(to_accept_user_name);
+                group_list[i].req_list.erase(to_accept_user_name);
+                return 1;//successfully group joined
             }
             else{
                 return -1; // client requestion not member of this group 
@@ -194,4 +181,22 @@ int acceptRequest(string &grp_id, string &to_accept_user_name, string &owner_use
     }
 
     return 0; // no such group id exists
+}
+
+void viewGroupDetails(string &group_id){
+
+    for(int i = 0; i<group_list.size(); i++){
+        if(group_list[i].group_id == group_id){
+            cout<<group_list[i].group_id<<endl;
+            cout<<group_list[i].owner<<endl;
+            for(auto ele : group_list[i].req_list){
+                cout<<ele<<",";
+            }
+            cout<<endl;
+            for(auto ele : group_list[i].in_group_mem){
+                cout<<ele<<",";
+            }
+            cout<<endl;
+        }
+    }
 }

@@ -13,7 +13,8 @@
 #include <signal.h>
 #include <fcntl.h> 
 #include <time.h>
-#include <sstream>
+
+#define CHUNK_SZ 524288 //chunk size = 512KB
 
 using namespace std;
 
