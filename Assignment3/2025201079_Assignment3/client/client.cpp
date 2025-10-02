@@ -7,6 +7,7 @@ int client_sock_fd = -1;
 int current_tracker = -1; // to track which tracker is currently active
 int buff_size = 2048;
 mutex cout_mutex;
+bool is_already_command = false;
 
 string client_ip; // for server 
 int client_port; // for server
@@ -194,17 +195,25 @@ int main(int argc, char *argv[]){
         return 1;
     }
 
+    string command;
+
     // ----------------------------------------------------------------------------------
     //req send and reply recieve
     while(1){
         buff_size = 2048;
 
-        string command;
-        cout<<"$> ";
-        if(!getline(cin, command)){
-            cout<<"\n";
-            break;
+        if(!is_already_command){
+            command = "";
+            cout<<"$> ";
+            if(!getline(cin, command)){
+                cout<<"\n";
+                break;
+            }
         }
+        else{
+            is_already_command = false;
+        }
+        
 
         if (command.empty()) 
             continue;
@@ -293,23 +302,31 @@ int main(int argc, char *argv[]){
         if(command_tokens[0] != "download_file")
             cout << "Recieved from the tracker ---> " << buffer << endl;
 
-        //if message is shutdown try to reconnect
+        // action for downlaoding the file
         if(command_tokens[0] == "download_file"){
             string meta_data(buffer);
             if(meta_data == "\n"){
                 cout << "Recieved from the tracker ---> " << "some error occured TRY AGAIN" << endl;
                 continue;
             }
+
             download_file_data = parseFileMetadata(meta_data);
             displayFileInfo(download_file_data);
-            if(downloadFile(download_file_data, to_download_file_path + download_file_data.file_name)){
+
+            string total_path = to_download_file_path + download_file_data.file_name;
+
+            if(downloadFile(download_file_data, total_path)){
                 cout<< "!!!!! FILE DOWNLOAD SUCCESS !!!!!"<<endl;
+                command = "upload_file " + command_tokens[1] + " " + total_path; // use upload this file to the tracker
+                is_already_command = true;
             }
             else{
                 cout<< "error in file donwload so retry "<<endl;
             }
+            continue;
         }
 
+        //if message is shutdown try to reconnect
         if(string(buffer) == "SHUTDOWN"){
             cout << "Tracker "<< trackers[current_tracker].first << ":" << trackers[current_tracker].second <<" not online ..... \n";
             close(client_sock_fd);

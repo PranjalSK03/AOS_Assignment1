@@ -22,6 +22,7 @@ int upload_file(string &username, string &group_id, string &file_name, string &f
 string list_files(string &username, string &group_id);
 void viewGroupFileData(string username, string &group_id);
 int download_file(string &username, string &group_id, string &file_name, string &ret_string);
+int stopShareFile(string &username, string &group_id, string &file_name);
 
 // to handle the menu
 string menuHandler(vector<string> &command, string &username){
@@ -188,6 +189,9 @@ string menuHandler(vector<string> &command, string &username){
         else if(ret_val == 0){
             return "a file already exists with this name upload with different name ";
         }
+        else if(ret_val == 2){
+            return "added to the file structure as seeder";
+        }
 
         return "File uploaded successfully";
         
@@ -209,20 +213,49 @@ string menuHandler(vector<string> &command, string &username){
         int ret_val = download_file(username, command[1], command[2], meta_data);
 
         if(ret_val == -1){
-            cout << "no such group exists";
+            cout << "no such group exists" <<flush;
             return "\n";
         }
         else if(ret_val == -2){
-            cout << "you are not member of this group";
+            cout << "you are not member of this group"<<flush;
             return "\n";
         }
         else if(ret_val == -3){
-            cout << "no such file you are requesting for";
+            cout << "no such file you are requesting for"<<flush;
             return "\n";
         }
 
         return meta_data;
 
+    }
+
+    else if(command[0] == "stop_share"){
+        if(command.size() > 3 || command.size() < 3){
+            return "only 3 parameter required : <stop_share> <group_id> <file_name>";
+        }
+
+        int ret_val = stopShareFile(username, command[1], command[2]);
+
+        if(ret_val == 0){
+            return "you haven't shared file yet";
+        }
+        else if(ret_val == -1){
+            return "no such group exists";
+        }
+        else if(ret_val == -2){
+            return "you are not member of this group";
+        }
+        else if(ret_val == -3){
+            return "no entry for this group to have any file";
+        }
+
+        string msg = "SYNC " + command[0] + " " + username + " " + command[1] + " " + command[2] + "\n";
+        if (write(peer_fd_out, msg.c_str(), msg.size()) == -1) {
+            close(peer_fd_out);
+            peer_fd_out = -1;
+        }
+
+        return "stop sharing successful";
     }
 
     else if(command[0] == "logout"){

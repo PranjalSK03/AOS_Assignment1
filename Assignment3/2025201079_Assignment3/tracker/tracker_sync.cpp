@@ -22,6 +22,7 @@ void viewGroupDetails(string &group_id);
 
 //in tracker_file_management
 int upload_file(string &username, string &group_id, string &file_name, string &file_path, string &file_sha, string &file_size, string &no_of_chunks, vector<string> &piece_sha);
+int stopShareFile(string &username, string &group_id, string &file_name);
 
 
 //+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
@@ -99,9 +100,9 @@ void handleSync(vector<string> &tokens){
     }
     else if(tokens[1] == "show_group_details"){
         if(tokens.size() != 3)
-            cout << "only 2 parameter required for : show_group_details";
+            cout << "show_group_details not implemented carefully \n";
 
-        cout<<"reached to show_group_deails"<<endl;
+        cout<<"here are group details"<<endl;
         
         viewGroupDetails(tokens[2]);
         
@@ -117,6 +118,15 @@ void handleSync(vector<string> &tokens){
 
         upload_file(tokens[2], tokens[3], tokens[4], tokens[5], tokens[6], tokens[7], tokens[8], piece_sha);
         cout<<"upload_file done \n";
+    }
+
+    else if (tokens[1] == "stop_share"){
+        if(tokens.size() != 5)
+            cout << "show_group_details not implemented correctly \n";
+
+        if(stopShareFile(tokens[2], tokens[3], tokens[4]) == 1){
+            cout<<"successfully stopShare \n";
+        }
     }
 
     else{

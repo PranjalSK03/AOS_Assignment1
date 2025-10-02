@@ -1,7 +1,11 @@
 #include "../headers.h"
 #include "global.h"
 
-
+// struct OwnerDetails{
+//     string ip;
+//     int port;
+//     string file_path;
+// };
 
 // struct FileInfo {
 //     string file_name;
@@ -96,7 +100,11 @@ int upload_file(string &username, string &group_id, string &file_name, string &f
             if(files_table[group_id][file_name].owners.find(username) != files_table[group_id][file_name].owners.end()){
                 return -2; // you have uploaded the file already
             }
-            return 0;//file already exists and you are made an owner too for it 
+            if(files_table[group_id][file_name].file_sha1 == file_sha){
+                files_table[group_id][file_name].owners[username] = {user_auth_details[username].second.ip, user_auth_details[username].second.port, file_path};
+                return 2;
+            }
+            return 0;//file already exists thus try to upload a file with different name
         }
     }
 
@@ -138,6 +146,42 @@ string list_files(string &username, string &group_id){
 }
 
 //+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+int stopShareFile(string &username, string &group_id, string &file_name){
+    {
+        lock_guard<mutex> g_lock(group_mutex);
+
+        bool flag = 0; // does this group id exists ?
+        for(int i = 0; i<group_list.size(); i++){
+            if(group_list[i].group_id == group_id){
+                if(group_list[i].in_group_mem.find(username) == group_list[i].in_group_mem.end()){
+                    return -2;// user not member of the group
+                }
+                flag = 1;
+            }
+        }
+        if(!flag){
+            cout << "no such group exists";//no such group exists
+            return -1;
+        }
+    }
+
+    lock_guard<mutex> f_lock(file_mutex);
+
+    // Check if group exists in files_table
+    if (files_table.find(group_id) == files_table.end()) {
+        return -3; // no entry for this group to have any file
+    }
+
+    if(files_table[group_id][file_name].owners.find(username) == files_table[group_id][file_name].owners.end()){
+        return 0; // you have'nt shared this file yet
+    }
+
+    
+    files_table[group_id][file_name].owners.erase(username);
+    return 1; //successfully removed from shared file 
+}
+
+//+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
 // to view the files in a group
 void viewGroupFileData(string username, string &group_id){
 
@@ -154,7 +198,7 @@ void viewGroupFileData(string username, string &group_id){
             }
         }
         if(!flag){
-            cout << "no such group exists";
+            cout << "no such group exists"; 
             return;
         }
     }
