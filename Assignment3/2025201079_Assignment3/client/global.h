@@ -29,3 +29,27 @@ struct FileInfo {
 
 extern string to_download_file_path;
 extern FileInfo download_file_data;
+
+
+// client_download
+struct Task
+{
+    size_t chunk_number;
+    size_t chunk_size;
+    string filename;
+    vector<string> owners; // owner info "ip port path"
+};
+struct WorkerArg
+{
+    int fd;
+    const FileInfo *info;
+};
+
+extern mutex q_mutex, done_mutex;
+extern  condition_variable q_cv, done_cv;
+extern  queue<Task> task_queue;
+extern atomic<size_t> completed_chunks(0);
+extern  size_t total_chunks = 0;
+extern bool stop_all = false;
+
+extern unordered_map<string, int> is_downloaded;

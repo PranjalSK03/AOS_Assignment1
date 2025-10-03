@@ -15,6 +15,8 @@ int client_port; // for server
 string to_download_file_path;
 FileInfo download_file_data;
 
+unordered_map<string, int> is_downloaded;
+
 
 //from utility
 void tokenizeIpPort(char* ip_port, string &ip, int &port);
@@ -32,7 +34,7 @@ void startFileServer();
 FileInfo parseFileMetadata(string &meta_data);
 void displayFileInfo(const FileInfo &info); 
 bool isValidPath(const string &path);
-bool downloadFile(const FileInfo &file_info, const string &download_path);
+bool downloadFileConcurrent(const FileInfo &info, const string &download_path, int user_thread_count);
 
 
 // +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
@@ -224,6 +226,7 @@ int main(int argc, char *argv[]){
             send(client_sock_fd, (command + "\n").c_str(), (command + "\n").size(), 0);
             break;
         }
+        
 
         vector<string> command_tokens = tokenize(command);
 
@@ -231,6 +234,18 @@ int main(int argc, char *argv[]){
             command += " " + client_ip + " " + to_string(client_port);
         }
 
+        else if(command_tokens[0] == "show_downloads"){
+            if(is_downloaded.size() == 0){
+                cout<<"no download yet"<<endl;
+                continue;
+            }
+            for(auto &ele : is_downloaded){
+                cout<<ele.first << ((ele.second == 0) ? "C" : (ele.second == 1) ? "D" : "F") << endl;
+            }
+            cout<<endl;
+            continue;
+        }
+        
         //reform command for upload_file command
         else if(command_tokens[0] == "upload_file"){
             if(command_tokens.size() < 3 || command_tokens.size() > 3){
@@ -315,12 +330,16 @@ int main(int argc, char *argv[]){
 
             string total_path = to_download_file_path + download_file_data.file_name;
 
-            if(downloadFile(download_file_data, total_path)){
+            is_downloaded[download_file_data.file_name] = 0;// in progress
+
+            if(downloadFileConcurrent(download_file_data, total_path, 4)){
+                is_downloaded[download_file_data.file_name] = 1;// downloaded successfully
                 cout<< "!!!!! FILE DOWNLOAD SUCCESS !!!!!"<<endl;
                 command = "upload_file " + command_tokens[1] + " " + total_path; // use upload this file to the tracker
                 is_already_command = true;
             }
             else{
+                is_downloaded[download_file_data.file_name] = -1;// downloaded failed
                 cout<< "error in file donwload so retry "<<endl;
             }
             continue;

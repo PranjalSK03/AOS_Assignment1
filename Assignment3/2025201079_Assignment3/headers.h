@@ -14,6 +14,8 @@
 #include <time.h>
 #include <chrono>
 #include <random>
+#include <condition_variable>
+#include <atomic>
 
 #define CHUNK_SZ 524288 //chunk size = 512KB
 

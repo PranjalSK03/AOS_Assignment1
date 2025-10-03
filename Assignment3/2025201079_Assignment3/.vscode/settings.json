@@ -12,6 +12,8 @@
         "bitset": "cpp",
         "algorithm": "cpp",
         "format": "cpp",
-        "ostream": "cpp"
+        "ostream": "cpp",
+        "condition_variable": "cpp",
+        "atomic": "cpp"
     }
 }

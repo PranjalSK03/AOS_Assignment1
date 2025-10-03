@@ -74,9 +74,6 @@ void* handleDownloadRequest(void* arg) {
     string filepath(filepath_c);
     string filename(filename_c);
 
-    cout<<filepath <<" --- "<<endl;
-    cout<<filename <<" --- "<<endl;
-
     vector<char> data = readFileChunk(filepath + "/" + filename, chunk_number, CHUNK_SZ);
     if (data.empty()) {
         {

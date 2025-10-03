@@ -3,6 +3,19 @@
 #include <openssl/sha.h>
 #include <sys/stat.h>
 
+
+mutex q_mutex, done_mutex;
+condition_variable q_cv, done_cv;
+queue<Task> task_queue;
+atomic<size_t> completed_chunks(0);
+size_t total_chunks = 0;
+bool stop_all = false;
+
+
+// close File Function
+int openFile(const char *file_name, bool flag_read, bool flag_write, bool flag_append);
+int closeFile(int file_desc);
+
 // +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
 bool isValidPath(const string &path)
 {
@@ -81,197 +94,277 @@ FileInfo parseFileMetadata(string &meta_data)
 }
 
 // ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-// Verify SHA1 of data
+
+// verify a single sha
 bool verifySHA1(const vector<char> &data, const string &expected_sha)
 {
     unsigned char hash[SHA_DIGEST_LENGTH];
-    SHA_CTX sha_ctx;
-    SHA1_Init(&sha_ctx);
-    SHA1_Update(&sha_ctx, data.data(), data.size());
-    SHA1_Final(hash, &sha_ctx);
+    SHA_CTX ctx;
+    SHA1_Init(&ctx);
+    SHA1_Update(&ctx, data.data(), data.size());
+    SHA1_Final(hash, &ctx);
 
     char buf[41];
     for (int i = 0; i < 20; i++)
         sprintf(buf + i * 2, "%02x", hash[i]);
     buf[40] = 0;
-
     return expected_sha == string(buf);
 }
 
-// ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-// Read exact number of bytes from socket
-bool readFull(int sock_fd, char *buffer, size_t bytes_to_read)
+// to read full chunk but one at time as read at once might cause problem
+bool readFull(int sock_fd, char *buffer, size_t size)
 {
-    size_t total_read = 0;
-    while (total_read < bytes_to_read)
+    size_t total = 0;
+    while (total < size)
     {
-        ssize_t n = read(sock_fd, buffer + total_read, bytes_to_read - total_read);
+        ssize_t n = read(sock_fd, buffer + total, size - total);
         if (n <= 0)
-            return false; // error or connection closed
-        total_read += n;
+            return false;
+        total += n;
     }
     return true;
 }
 
-// ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-// Download a single chunk from a given owner
-bool downloadChunk(const string &server_ip, int server_port, const string &filepath, const string &filename,
-                   size_t chunk_number, vector<char> &chunk_data, size_t chunk_size)
+// chunk download
+bool downloadChunkFromOwner(const string &ip, int port, const string &filepath, const string &filename, size_t chunk_number, vector<char> &out, size_t chunk_size)
 {
-
     int sock_fd = socket(AF_INET, SOCK_STREAM, 0);
     if (sock_fd < 0)
+        return false;
+
+    sockaddr_in addr{};
+    addr.sin_family = AF_INET;
+    addr.sin_port = htons(port);
+    if (inet_pton(AF_INET, ip.c_str(), &addr.sin_addr) <= 0)
     {
-        perror("socket");
+        closeFile(sock_fd);
         return false;
     }
 
-    sockaddr_in peer_addr{};
-    peer_addr.sin_family = AF_INET;
-    peer_addr.sin_port = htons(server_port);
-    if (inet_pton(AF_INET, server_ip.c_str(), &peer_addr.sin_addr) <= 0)
+    if (connect(sock_fd, (sockaddr *)&addr, sizeof(addr)) < 0)
     {
-        perror("Invalid IP given");
-        close(sock_fd);
+        closeFile(sock_fd);
         return false;
     }
 
-    if (connect(sock_fd, (sockaddr *)&peer_addr, sizeof(peer_addr)) < 0)
+    string req = filepath + " " + filename + " " + to_string(chunk_number);
+    if (send(sock_fd, req.c_str(), req.size(), 0) != (ssize_t)req.size())
     {
-        close(sock_fd);
+        closeFile(sock_fd);
         return false;
     }
 
-    string request = filepath + " " + filename + " " + to_string(chunk_number);
-    if (send(sock_fd, request.c_str(), request.size(), 0) != (ssize_t)request.size())
+    out.resize(chunk_size);
+    if (!readFull(sock_fd, out.data(), chunk_size))
     {
-        close(sock_fd);
+        closeFile(sock_fd);
         return false;
     }
 
-    chunk_data.resize(chunk_size);
-    if (!readFull(sock_fd, chunk_data.data(), chunk_size))
-    {
-        close(sock_fd);
-        return false;
-    }
-
-    close(sock_fd);
+    closeFile(sock_fd);
     return true;
 }
 
-// ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-// Download full file with SHA validation and random owner selection per chunk
-bool downloadFile(const FileInfo &file_info, const string &download_path)
+// the worker thread working
+void *workerFunc(void *arg)
 {
-    size_t total_chunks = file_info.total_chunks;
-    vector<char> chunk_data;
+    WorkerArg *wargs = (WorkerArg *)arg;
 
-    int fd = open(download_path.c_str(), O_CREAT | O_RDWR | O_TRUNC, 0666);
+    while (true)
+    {
+        Task task;
+
+        // fetch task
+        {
+            unique_lock<mutex> lock(q_mutex);
+            q_cv.wait(lock, []
+                      { return !task_queue.empty() || stop_all; });
+            if (stop_all && task_queue.empty())
+                break;
+            if (!task_queue.empty())
+            {
+                task = task_queue.front();
+                task_queue.pop();
+            }
+            else
+                continue;
+        }
+
+        bool chunk_done = false;
+
+        for (size_t try_idx = 0; try_idx < task.owners.size() && !chunk_done; try_idx++)
+        {
+            // pick random owner using Linux random
+            int fd_rand = openFile("/dev/urandom", 1, 0, 0);
+            if (fd_rand < 0)
+                continue;
+            unsigned int r;
+            read(fd_rand, &r, sizeof(r));
+            closeFile(fd_rand);
+            string owner = task.owners[r % task.owners.size()];
+
+            istringstream iss(owner);
+            string ip, path;
+            int port;
+            iss >> ip >> port >> path;
+
+            vector<char> data;
+            if (!downloadChunkFromOwner(ip, port, path, task.filename, task.chunk_number, data, task.chunk_size))
+                continue;
+
+            // verify chunk SHA
+            if (!verifySHA1(data, wargs->info->piece_sha[task.chunk_number]))
+            {
+                lock_guard<mutex> lock(cout_mutex);
+                cerr << "[-] Chunk " << task.chunk_number << " SHA mismatch from " << ip << "\n";
+                continue;
+            }
+
+            // write chunk
+            off_t offset = (off_t)task.chunk_number * CHUNK_SZ;
+            if (pwrite(wargs->fd, data.data(), data.size(), offset) != (ssize_t)data.size())
+            {
+                perror("pwrite failed");
+                continue;
+            }
+
+            completed_chunks.fetch_add(1);
+            chunk_done = true;
+            lock_guard<mutex> lock(cout_mutex);
+            cout << "[+] Chunk " << task.chunk_number << " done (" << completed_chunks.load() << "/" << total_chunks << ")\n";
+
+            // notify main thread
+            done_cv.notify_one();
+        }
+
+        if (!chunk_done)
+        {
+            lock_guard<mutex> lock(cout_mutex);
+            cerr << "[-] Chunk " << task.chunk_number << " could not be downloaded from any owner\n";
+            stop_all = true;
+            q_cv.notify_all();
+            done_cv.notify_all();
+        }
+    }
+
+    return NULL;
+}
+// ==================== File Download Manager ====================
+bool downloadFileConcurrent(const FileInfo &info, const string &download_path, int user_thread_count)
+{
+    total_chunks = info.total_chunks;
+    completed_chunks.store(0);
+    stop_all = false;
+
+    int fd = openFile(download_path.c_str(), 0, 1, 0);
     if (fd < 0)
     {
-        perror("open");
+        return false;
+    }
+    if (ftruncate(fd, info.file_size) < 0)
+    {
+        perror("ftruncate");
+        closeFile(fd);
         return false;
     }
 
-    // Random engine
-    mt19937 rng(chrono::system_clock::now().time_since_epoch().count());
-
+    // fill queue Randomly -------------------------------
+    vector<Task> chunks;
     for (size_t i = 0; i < total_chunks; i++)
     {
-        size_t chunk_size = (CHUNK_SZ < file_info.file_size - i * CHUNK_SZ) ? CHUNK_SZ : file_info.file_size - i * CHUNK_SZ;
-        chunk_data.resize(chunk_size);
-
-        // Create a list of owners for this chunk
-        vector<pair<string, OwnerDetails>> owners_vec(file_info.owners.begin(), file_info.owners.end());
-        vector<bool> tried(owners_vec.size(), false);
-        bool chunk_downloaded = false;
-
-        while (!chunk_downloaded)
+        size_t chunk_size = (CHUNK_SZ < info.file_size - i * CHUNK_SZ) ? CHUNK_SZ : info.file_size - i * CHUNK_SZ;
+        Task t;
+        t.chunk_number = i;
+        t.chunk_size = chunk_size;
+        t.filename = info.file_name;
+        for (auto &kv : info.owners)
         {
-            vector<size_t> remaining_indices;
-            for (size_t idx = 0; idx < owners_vec.size(); idx++)
-                if (!tried[idx])
-                    remaining_indices.push_back(idx);
-
-            if (remaining_indices.empty())
-                break;
-
-            size_t rnd_idx = remaining_indices[rng() % remaining_indices.size()];
-            tried[rnd_idx] = true;
-
-            const OwnerDetails &owner = owners_vec[rnd_idx].second;
-
-            if (downloadChunk(owner.ip, owner.port, owner.file_path, file_info.file_name, i, chunk_data, chunk_size))
-            {
-                if (!verifySHA1(chunk_data, file_info.piece_sha[i]))
-                {
-                    lock_guard<mutex> lock(cout_mutex);
-                    cout << "Chunk " << i << " SHA mismatch from " << owners_vec[rnd_idx].first << ", trying another owner.\n";
-                    continue;
-                }
-
-                if (lseek(fd, i * CHUNK_SZ, SEEK_SET) < 0)
-                {
-                    perror("lseek failed");
-                    close(fd);
-                    unlink(download_path.c_str());
-                    return false;
-                }
-                if (write(fd, chunk_data.data(), chunk_data.size()) != (ssize_t)chunk_data.size())
-                {
-                    perror("write failed");
-                    close(fd);
-                    unlink(download_path.c_str());
-                    return false;
-                }
-
-                chunk_downloaded = true;
-                lock_guard<mutex> lock(cout_mutex);
-                cout << "Chunk " << i << " downloaded successfully, SHA: "
-                     << file_info.piece_sha[i].substr(0, 12) << "...\n";
-            }
+            ostringstream oss;
+            oss << kv.second.ip << " " << kv.second.port << " " << kv.second.file_path;
+            t.owners.push_back(oss.str());
         }
+        chunks.push_back(t);
+    }
 
-        if (!chunk_downloaded)
+    // shuffle chunks randomly
+    {
+        int fd_rand = openFile("/dev/urandom", 1, 0, 0);
+        if (fd_rand >= 0)
         {
-            close(fd);
-            lock_guard<mutex> lock(cout_mutex);
-            cout << "Chunk " << i << " could not be downloaded from any owner. Retry download command.\n";
-            unlink(download_path.c_str());
-            return false;
+            unsigned int seed;
+            read(fd_rand, &seed, sizeof(seed));
+            closeFile(fd_rand);
+            shuffle(chunks.begin(), chunks.end(), default_random_engine(seed));
         }
     }
 
-    close(fd);
+    // push shuffled chunks to the queue
+    {
+        lock_guard<mutex> lock(q_mutex);
+        for (auto &t : chunks)
+            task_queue.push(t);
+    }
+    // ------------------------
+
+    // start workers
+    vector<pthread_t> threads(user_thread_count);
+    WorkerArg arg{fd, &info};
+    for (int i = 0; i < user_thread_count; i++)
+        pthread_create(&threads[i], NULL, workerFunc, &arg);
+
+    q_cv.notify_all();
+
+    // wait for completion using condition variable
+    {
+        unique_lock<mutex> lock(done_mutex);
+        done_cv.wait(lock, []{ 
+            return completed_chunks.load() >= total_chunks || stop_all; 
+        });
+    }
+
+    // stop workers
+    {
+        lock_guard<mutex> lock(q_mutex);
+        stop_all = true;
+    }
+    q_cv.notify_all();
+    done_cv.notify_all();
+
+    for (auto &t : threads)
+        pthread_join(t, NULL);
+
+    closeFile(fd);
+
+    if (completed_chunks.load() < total_chunks)
+    {
+        unlink(download_path.c_str());
+        cerr << "File download failed. Partial file deleted.\n";
+        return false;
+    }
 
     // Verify full file SHA
-    fd = open(download_path.c_str(), O_RDONLY);
+    fd = openFile(download_path.c_str(), 1, 0, 0);
     if (fd < 0)
     {
         perror("open");
         return false;
     }
-
-    vector<char> full_data(file_info.file_size);
-    if (read(fd, full_data.data(), file_info.file_size) != (ssize_t)file_info.file_size)
+    vector<char> full_data(info.file_size);
+    if (read(fd, full_data.data(), info.file_size) != (ssize_t)info.file_size)
     {
         perror("read");
-        close(fd);
+        closeFile(fd);
         return false;
     }
-    close(fd);
+    closeFile(fd);
 
-    if (!verifySHA1(full_data, file_info.file_sha1))
+    if (!verifySHA1(full_data, info.file_sha1))
     {
         unlink(download_path.c_str());
-        lock_guard<mutex> lock(cout_mutex);
-        cout << "Full file SHA mismatch. File deleted. Retry download.\n";
+        cerr << "Full file SHA mismatch. File deleted.\n";
         return false;
     }
 
-    lock_guard<mutex> lock(cout_mutex);
     cout << "File downloaded and verified successfully: " << download_path << "\n";
-
     return true;
 }
