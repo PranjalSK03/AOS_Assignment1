@@ -1,0 +1,20 @@
+gedit
+cd test
+gedit
+gedit&
+gedit &
+pinfo
+pinfo 5733
+cat in.txt | grep "he" | wc -l
+quit
+exit
+cd test
+cat in.txt | grep he | wc -l
+cat in.txt | grep He | wc -l
+gedit
+pinfo 5765
+sleep 50
+pinfo 5783
+search in.txt
+history
+exit

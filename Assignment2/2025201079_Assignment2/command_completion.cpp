@@ -64,7 +64,7 @@ char** my_completion(const char* text, int start, int end){
        
     (void)end;
 
-    // If the cursor is at the first word → complete both commands and files
+    // If the cursor is at the first word complete both commands and files
     if (start == 0) {
         // First try commands from PATH
         char** matches = rl_completion_matches(text, command_generator);

@@ -84,6 +84,7 @@ int main(){
     signal(SIGTTIN, SIG_IGN);
     signal(SIGTTOU, SIG_IGN);
 
+    //for proper job control to our shell
     pid_t pskShell_pgid = getpid();
     setpgid(pskShell_pgid, pskShell_pgid);
     tcsetpgrp(STDIN_FILENO, pskShell_pgid);
